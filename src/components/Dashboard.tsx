@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { CATEGORY_COLORS, CATEGORY_LABEL, money, REASON_STYLES, shortDate } from '../lib/format'
 import { isApproved, type Category, type Statement, type Transaction } from '../types'
 import { DonutChart, type Slice } from './DonutChart'
+import { Ledger } from './Ledger'
 
 interface Props {
   statement: Statement
@@ -177,63 +178,7 @@ export function Dashboard({ statement, onToggleAck }: Props) {
         </div>
       </section>
 
-      {/* Ledger */}
-      <section className="card ledger">
-        <CardTitle title="Approved Transactions" hint={`${approved.length} · chronological`} />
-        {approved.length === 0 ? (
-          <p className="py-6 text-center text-sm text-slate-500">No approved transactions.</p>
-        ) : (
-          <div role="table" aria-label="Approved transactions" className="text-sm">
-            <div className="ledger-heads">
-              {[0, 1].map((i) => (
-                <div
-                  key={i}
-                  role={i === 0 ? 'row' : undefined}
-                  aria-hidden={i === 1 || undefined}
-                  className={`ledger-grid ledger-head border-b border-slate-200 pb-2 text-xs font-medium uppercase tracking-wide text-slate-500 ${i === 1 ? 'print-only-head' : ''}`}
-                >
-                  <span role="columnheader">Date</span>
-                  <span role="columnheader">Merchant</span>
-                  <span role="columnheader">Category</span>
-                  <span role="columnheader" className="text-right">
-                    Amount
-                  </span>
-                </div>
-              ))}
-            </div>
-            <div className="ledger-body">
-              {approved.map((t) => (
-                <div key={t.id} role="row" className="ledger-grid ledger-row border-b border-slate-100 py-2 last:border-0 hover:bg-slate-50">
-                  <span role="cell" className="tabular-nums text-slate-500">
-                    {shortDate(t.date)}
-                  </span>
-                  <span role="cell" className="truncate font-medium text-slate-800">
-                    {t.merchant}
-                    {t.is_suspicious && (
-                      <span className="ml-1.5 text-[10px] font-medium text-amber-700" title={`Acknowledged: ${t.suspicious_reason}`}>
-                        ✓ reviewed
-                      </span>
-                    )}
-                  </span>
-                  <span role="cell" className="flex items-center gap-1.5 truncate text-slate-600">
-                    <span className="size-2 shrink-0 rounded-full" style={{ background: CATEGORY_COLORS[t.category] }} />
-                    {CATEGORY_LABEL(t.category)}
-                  </span>
-                  <span role="cell" className="text-right tabular-nums text-slate-900">
-                    {money(t.amount)}
-                  </span>
-                </div>
-              ))}
-            </div>
-            <div className="ledger-grid ledger-total mt-1 border-t border-slate-200 pt-2 text-sm font-semibold text-slate-900">
-              <span />
-              <span>Total approved</span>
-              <span />
-              <span className="text-right tabular-nums">{money(approvedTotal)}</span>
-            </div>
-          </div>
-        )}
-      </section>
+      <Ledger rows={approved} total={approvedTotal} />
 
       <footer className="print-footer hidden border-t border-slate-300 pt-1.5 text-center text-[10px] text-slate-500">
         Statement Lens Archive • Generated on{' '}

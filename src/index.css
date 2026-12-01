@@ -13,14 +13,26 @@ html {
     @apply rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200 transition-shadow hover:shadow-md;
   }
 
-  .ledger-grid {
-    display: grid;
-    grid-template-columns: 4.5rem minmax(0, 1.6fr) minmax(0, 1fr) 6.5rem;
-    column-gap: 0.75rem;
-    align-items: center;
+  /* Inline (not block) so drag-copied cells stay single-line */
+  .cat-dot {
+    display: inline-block;
+    width: 0.5rem;
+    height: 0.5rem;
+    margin-right: 0.4rem;
+    border-radius: 9999px;
+    vertical-align: 0.05em;
   }
 
-  .print-only-head {
+  /* Generated content is never copied to the clipboard */
+  .reviewed::after {
+    content: '✓ reviewed';
+    margin-left: 0.4rem;
+    font-size: 10px;
+    font-weight: 500;
+    color: var(--color-amber-700);
+  }
+
+  .ledger-print {
     display: none;
   }
 }
@@ -176,42 +188,53 @@ html {
     font-size: 8.5px !important;
   }
 
-  /* Ledger: two newspaper columns with compact rows */
-  .ledger [role='table'] {
-    font-size: 9px !important;
+  /* Ledger: two side-by-side tables (same sorted order) with compact rows */
+  .ledger-screen {
+    display: none !important;
   }
-  .ledger-heads {
-    display: grid;
+  .ledger-print {
+    display: grid !important;
     grid-template-columns: 1fr 1fr;
     column-gap: 18px;
+    align-items: start;
   }
-  .print-only-head {
-    display: grid !important;
-  }
-  .ledger-head {
-    font-size: 7.5px !important;
-    padding-bottom: 3px !important;
-  }
-  .ledger-body {
-    columns: 2;
-    column-gap: 18px;
-  }
-  .ledger-grid {
-    grid-template-columns: 3.2rem minmax(0, 1.6fr) minmax(0, 1fr) 4.6rem;
-    column-gap: 6px;
-  }
-  .ledger-row {
-    break-inside: avoid;
-    padding-top: 1.5px !important;
-    padding-bottom: 1.5px !important;
+  .ledger-print table {
+    font-size: 9px;
     line-height: 1.25;
   }
-  .ledger-row:last-child {
-    border-bottom-width: 1px !important;
+  .ledger-print col:first-child {
+    width: 4rem !important;
   }
-  .ledger-total {
+  .ledger-print col:nth-child(3) {
+    width: 27% !important;
+  }
+  .ledger-print col:last-child {
+    width: 3.6rem !important;
+  }
+  .ledger-print th {
+    font-size: 7.5px;
+    letter-spacing: 0.03em;
+    padding-bottom: 3px;
+  }
+  .ledger-print td {
+    padding-top: 1.5px !important;
+    padding-bottom: 1.5px !important;
+    padding-right: 6px;
+  }
+  .ledger-print .ledger-row {
+    break-inside: avoid;
+  }
+  .ledger-print .ledger-total td {
     padding-top: 4px !important;
-    font-size: 9.5px !important;
+    font-size: 9.5px;
+  }
+  .ledger-print .reviewed::after {
+    font-size: 7.5px;
+  }
+  .ledger-print .cat-dot {
+    width: 6px;
+    height: 6px;
+    margin-right: 3px;
   }
   .print-footer {
     padding-top: 4px !important;
