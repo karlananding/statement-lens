@@ -23,7 +23,9 @@ There are two ways to provide a key. A saved key takes priority:
 
 > ⚠️ Vite inlines `VITE_*` variables into the client bundle. Never run `npm run build` for a public deployment with a real key in `.env`. Deployed builds should use the in-app key setting. `.env` is gitignored.
 
-The model is `gemini-3.8-flash` (`MODEL` in `src/lib/gemini.ts`). PDFs and images are sent as inline base64 parts, and CSVs as plain text. Structured output is enforced with `responseSchema`, and every field is required. The SDK is lazy-loaded on the first real analysis.
+The model is `gemini-3.8-flash` (`MODEL` in `src/lib/gemini.ts`). It runs with `temperature: 0` and `thinkingConfig: { thinkingBudget: 0 }`; if a model version rejects a zero budget, the app retries once without it. Structured output is enforced with `responseSchema`, and every field is required. Each request has a 30-second timeout.
+
+**What gets sent:** text PDFs are read in the browser with `pdfjs-dist` (`src/lib/pdfText.ts`). Text is grouped into rows by Y position (±3pt), ordered left to right by X, and columns are joined with tabs. Only that text is sent. Scanned or image-only PDFs (100 characters of text or fewer), PNGs and JPGs are sent as inline base64. CSVs are sent as plain text. Password-protected PDFs are rejected with a clear message. The Gemini SDK and pdf.js are only loaded when needed.
 
 ## How it works
 
@@ -33,7 +35,7 @@ The model is `gemini-3.8-flash` (`MODEL` in `src/lib/gemini.ts`). PDFs and image
 | 2. Review gate | Any row with `needs_user_review` or category `Uncategorized` must be categorized (or excluded) before the dashboard is built. |
 | 3. Dashboard | KPI cards, a donut chart with a ranked category breakdown, a suspicious-charges panel with **Acknowledge (Okay)** checkboxes that update the totals and chart live, and a chronological ledger. |
 
-**Suspicious rules:** the system prompt applies all five rules: Over $300, Duplicate Charge, Micro-Charge Test, Rapid Split Charge and Unusual Vendor. After parsing, `src/lib/rules.ts` checks two rules again in code: `amount > 300`, and an exact cleaned-merchant + amount duplicate (the earliest charge counts as the original). This way those two are always flagged.
+**Suspicious rules:** the system prompt applies all five rules. After parsing, `src/lib/rules.ts` checks four of them again in code so they are always enforced: **Over $300** (`amount > 300`); **Duplicate Charge** (same merchant, ignoring case, and exact amount; every repeat after the earliest is flagged); **Rapid Split Charge** (2+ charges at the same merchant on the same date, each ≤ $300, together > $300); and **Micro-Charge Test** ($0.01–$2.00, unless it's Travel or the merchant looks like transit or parking). Flags from the model are never removed, and a specific model reason such as Unusual Vendor is kept.
 
 **One-page print:** `@media print` rules in `src/index.css` lay the dashboard out for Letter portrait with 0.35in margins. They hide the controls and split the ledger into two columns. `Dashboard.tsx` sets a `--print-zoom` factor from the row counts so the whole report scales onto one page. Tested in Chromium up to 160 approved transactions.
 

@@ -1,9 +1,13 @@
 import type { Part, Schema } from '@google/genai'
 import { CATEGORIES, SUSPICIOUS_REASONS, type RawStatement } from '../types'
+import { extractPdfText } from './pdfText'
 
 export const MODEL = 'gemini-3.8-flash'
 const STORAGE_KEY = 'statement-lens:gemini-api-key'
 const MAX_INLINE_BYTES = 20 * 1024 * 1024
+const REQUEST_TIMEOUT_MS = 30_000
+/** Below this many characters a PDF is treated as scanned/image-only. */
+const MIN_PDF_TEXT_CHARS = 100
 
 export const ACCEPTED_EXTENSIONS = ['.pdf', '.csv', '.png', '.jpg', '.jpeg'] as const
 
@@ -33,7 +37,7 @@ export const resolveApiKey = () => getStoredApiKey() || envApiKey()
 
 // ---------- Prompting ----------
 
-const SYSTEM_INSTRUCTION = `You are a meticulous credit card statement parser. You receive one statement from any US issuer (Chase, American Express, Citi, Capital One, Bank of America, Discover, Wells Fargo, etc.) as a PDF, image or CSV, and return normalized JSON that matches the response schema exactly.
+const SYSTEM_INSTRUCTION = `You are a meticulous credit card statement parser. You receive one statement from any US issuer (Chase, American Express, Citi, Capital One, Bank of America, Discover, Wells Fargo, etc.) as one of: layout-preserving text extracted from a PDF (one visual row per line, separate columns joined by TAB characters, "--- Page N ---" markers between pages), the original PDF or image when no text layer exists, or a CSV export. Return normalized JSON that matches the response schema exactly.
 
 STATEMENT FIELDS
 - statement_date: the Statement Closing Date, formatted YYYY-MM-DD.
@@ -50,6 +54,7 @@ EXTRACTION RULES
 CATEGORIES (choose exactly one)
 - Dining: restaurants, cafes, bars, fast food, food delivery.
 - Groceries: supermarkets, grocery delivery, warehouse clubs primarily selling food.
+- When the input is extracted text, statements often print Purchases and Payments/Credits in separate sections or columns; use section headings and column positions to keep them apart.
 - Utilities: electricity, gas, water, internet, phone/mobile carriers, trash.
 - Shopping: retail, e-commerce, electronics, clothing, home goods, pharmacies, general merchandise.
 - Travel: airlines, hotels, rideshare, taxis, car rental, transit, parking, tolls, fuel.
@@ -63,8 +68,8 @@ CONFIDENCE & REVIEW
 SUSPICIOUS DETECTION
 Set is_suspicious = true and set suspicious_reason to the FIRST matching rule below (priority order). Otherwise is_suspicious = false and suspicious_reason = "None".
 - "Duplicate Charge": another transaction in this statement has the identical cleaned merchant name AND exact same amount. Flag every occurrence after the earliest one.
-- "Rapid Split Charge": two or more charges at the exact same merchant on the same day that are each under $300.00 (looks like a large purchase split to avoid limits). Flag each of them.
-- "Micro-Charge Test": a small authorization-style charge between $0.01 and $2.00 from an unfamiliar or non-transit vendor (do NOT flag transit fares, parking meters, or well-known subscriptions such as Apple iCloud).
+- "Rapid Split Charge": two or more charges at the exact same merchant on the same day, each $300.00 or less, whose combined total exceeds $300.00 (looks like a large purchase split to avoid limits). Flag each of them.
+- "Micro-Charge Test": any charge greater than $0.00 and at most $2.00, unless it is clearly a transit fare, toll or parking charge.
 - "Unusual Vendor": wire transfers, money transmitters, crypto exchanges, gift card kiosks/merchants, cash-equivalents, gambling, or anomalous foreign currency conversions.
 - "Over $300": the single transaction amount is greater than 300.00.
 
@@ -153,36 +158,83 @@ function readAsBase64(file: File): Promise<string> {
   })
 }
 
-async function fileToPart(file: File, kind: FileKind): Promise<Part> {
-  if (kind === 'csv') {
-    const text = await file.text()
-    return { text: `CREDIT CARD STATEMENT (CSV export, file "${file.name}"):\n\n${text}` }
-  }
-  return { inlineData: { mimeType: MIME[kind], data: await readAsBase64(file) } }
-}
-
 // ---------- Main call ----------
 
-export async function analyzeStatement(file: File, apiKey: string): Promise<RawStatement> {
+export type ProgressFn = (message: string) => void
+
+interface Prepared {
+  part: Part
+  mode: 'pdf-text' | 'csv-text' | 'inline'
+}
+
+async function prepareInput(file: File, kind: FileKind, onProgress: ProgressFn): Promise<Prepared> {
+  if (kind === 'csv') {
+    onProgress('Reading CSV export...')
+    const text = await file.text()
+    return { mode: 'csv-text', part: { text: `CREDIT CARD STATEMENT (CSV export, file "${file.name}"):
+
+${text}` } }
+  }
+
+  if (kind === 'pdf') {
+    onProgress('Extracting document text...')
+    // PdfPasswordError propagates as-is so the banner shows the exact message.
+    const text = await extractPdfText(await file.arrayBuffer())
+    const meaningful = text.replace(/--- Page \d+ ---/g, '').replace(/\s+/g, '')
+    if (meaningful.length > MIN_PDF_TEXT_CHARS) {
+      return {
+        mode: 'pdf-text',
+        part: { text: `CREDIT CARD STATEMENT (text extracted from PDF "${file.name}"; columns separated by TAB):
+
+${text}` },
+      }
+    }
+    onProgress('No text layer found (scanned PDF). Preparing page images...')
+  }
+
+  return { mode: 'inline', part: { inlineData: { mimeType: MIME[kind as Exclude<FileKind, 'csv'>], data: await readAsBase64(file) } } }
+}
+
+class TimeoutError extends Error {}
+
+/** Races a request against the shared deadline and aborts it when time runs out. */
+async function withDeadline<T>(deadline: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const remaining = deadline - Date.now()
+  if (remaining <= 0) throw new TimeoutError()
+  const controller = new AbortController()
+  let timer: number | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    timer = window.setTimeout(() => {
+      controller.abort()
+      reject(new TimeoutError())
+    }, remaining)
+  })
+  try {
+    return await Promise.race([run(controller.signal), timeout])
+  } finally {
+    window.clearTimeout(timer)
+  }
+}
+
+export async function analyzeStatement(file: File, apiKey: string, onProgress: ProgressFn = () => {}): Promise<RawStatement> {
   const kind = detectFileKind(file)
   if (!kind) throw new Error('Unsupported file type. Upload a PDF, CSV, PNG or JPG statement.')
   if (file.size > MAX_INLINE_BYTES) throw new Error('File is larger than 20 MB. Upload a smaller export.')
   if (!apiKey) throw new Error('Add a Gemini API key first (API Key button in the header).')
 
-  const [{ GoogleGenAI, Type }, filePart] = await Promise.all([import('@google/genai'), fileToPart(file, kind)])
+  const [{ GoogleGenAI, Type }, input] = await Promise.all([import('@google/genai'), prepareInput(file, kind, onProgress)])
   const ai = new GoogleGenAI({ apiKey })
 
-  let response
-  try {
-    response = await ai.models.generateContent({
+  onProgress('Analyzing transactions with Gemini 3.8 Flash...')
+  const deadline = Date.now() + REQUEST_TIMEOUT_MS
+
+  const call = (signal: AbortSignal, noThinking: boolean) =>
+    ai.models.generateContent({
       model: MODEL,
       contents: [
         {
           role: 'user',
-          parts: [
-            filePart,
-            { text: 'Extract and normalize every purchase on this statement following the system rules.' },
-          ],
+          parts: [input.part, { text: 'Extract and normalize every purchase on this statement following the system rules.' }],
         },
       ],
       config: {
@@ -190,9 +242,25 @@ export async function analyzeStatement(file: File, apiKey: string): Promise<RawS
         responseMimeType: 'application/json',
         responseSchema: buildResponseSchema(Type),
         temperature: 0,
+        // Skip multi-step reasoning so structured JSON starts streaming immediately.
+        ...(noThinking ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
+        abortSignal: signal,
       },
     })
+
+  let response
+  try {
+    try {
+      response = await withDeadline(deadline, (signal) => call(signal, true))
+    } catch (err) {
+      // If this model version refuses a zero thinking budget, retry once with defaults.
+      if (err instanceof TimeoutError || !/thinking/i.test(errorMessage(err))) throw err
+      response = await withDeadline(deadline, (signal) => call(signal, false))
+    }
   } catch (err) {
+    if (err instanceof TimeoutError) {
+      throw new Error(`Gemini did not respond within ${REQUEST_TIMEOUT_MS / 1000} seconds. Try again, or upload a shorter statement.`)
+    }
     throw new Error(friendlyError(err))
   }
 
@@ -205,12 +273,30 @@ export async function analyzeStatement(file: File, apiKey: string): Promise<RawS
   }
 }
 
+const errorMessage = (err: unknown) => (err instanceof Error ? err.message : String(err))
+
+/** Maps common failures to plain language, always keeping the original API message visible. */
 function friendlyError(err: unknown): string {
-  const msg = err instanceof Error ? err.message : String(err)
-  if (/API key not valid|API_KEY_INVALID|permission|401|403/i.test(msg)) {
-    return 'Gemini rejected the API key. Check it in API Key settings.'
+  let raw = errorMessage(err).replace(/\s+/g, ' ').trim()
+  // The SDK often embeds the API's JSON error body; surface just its message.
+  const json = raw.indexOf('{')
+  if (json >= 0) {
+    try {
+      const body = JSON.parse(raw.slice(json)) as { error?: { message?: string; status?: string; code?: number } }
+      if (body.error?.message) raw = [body.error.code, body.error.status, body.error.message].filter(Boolean).join(' ')
+    } catch {
+      /* not JSON: keep the original text */
+    }
   }
-  if (/429|quota|RESOURCE_EXHAUSTED/i.test(msg)) return 'Gemini rate limit or quota reached. Wait a moment and retry.'
-  if (/Failed to fetch|NetworkError/i.test(msg)) return 'Network error reaching Gemini. Check your connection.'
-  return `Gemini request failed: ${msg}`
+  raw = raw.slice(0, 300)
+  const hint = /API key not valid|API_KEY_INVALID|PERMISSION_DENIED|\b40[13]\b/i.test(raw)
+    ? 'Gemini rejected the API key. Check it in API Key settings.'
+    : /\b429\b|quota|RESOURCE_EXHAUSTED/i.test(raw)
+      ? 'Gemini rate limit or quota reached. Wait a moment and retry.'
+      : /\b404\b|NOT_FOUND|not found for API version|is not supported/i.test(raw)
+        ? `Model "${MODEL}" is not available for this API key.`
+        : /Failed to fetch|NetworkError/i.test(raw)
+          ? 'Network error reaching Gemini. Check your connection.'
+          : 'Gemini request failed.'
+  return `${hint} (${raw})`
 }

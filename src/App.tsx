@@ -41,10 +41,10 @@ export default function App() {
     }
     setError(null)
     setBusy(true)
-    setProgress(`Extracting and normalizing transactions from ${file.name} with Gemini…`)
+    setProgress('Preparing file...')
     try {
-      const raw = await analyzeStatement(file, key)
-      setProgress('Running rule checks…')
+      const raw = await analyzeStatement(file, key, setProgress)
+      setProgress('Running rule checks...')
       ingest(normalizeStatement(raw, 'upload', file.name))
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err))
