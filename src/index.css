@@ -1,0 +1,220 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+html {
+  -webkit-font-smoothing: antialiased;
+}
+
+@layer components {
+  .card {
+    @apply rounded-2xl bg-white p-5 shadow-sm ring-1 ring-slate-200 transition-shadow hover:shadow-md;
+  }
+
+  .ledger-grid {
+    display: grid;
+    grid-template-columns: 4.5rem minmax(0, 1.6fr) minmax(0, 1fr) 6.5rem;
+    column-gap: 0.75rem;
+    align-items: center;
+  }
+
+  .print-only-head {
+    display: none;
+  }
+}
+
+@keyframes progress-slide {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(300%); }
+}
+.progress-bar {
+  animation: progress-slide 1.4s ease-in-out infinite;
+}
+
+/* ------------------------------------------------------------------ */
+/* Strict one-page Letter export                                       */
+/* ------------------------------------------------------------------ */
+@page {
+  size: letter portrait;
+  margin: 0.35in;
+}
+
+@media print {
+  html,
+  body {
+    background: #fff !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print,
+  .app-header,
+  input[type='checkbox'] {
+    display: none !important;
+  }
+
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+
+  .min-h-screen {
+    min-height: 0 !important;
+    background: #fff !important;
+  }
+
+  /* Whole dashboard scales down as a unit when the ledger is long
+     (--print-zoom is computed from row counts in Dashboard.tsx). */
+  .print-root {
+    zoom: var(--print-zoom, 1);
+    padding: 0 !important;
+    font-size: 10px;
+  }
+  .print-root > * + * {
+    margin-top: 8px !important;
+  }
+
+  .print-title,
+  .print-footer {
+    display: flex !important;
+  }
+  .print-footer {
+    justify-content: center;
+  }
+
+  .card {
+    padding: 10px 12px !important;
+    border-radius: 8px !important;
+    /* Tailwind rings are box-shadows; use a real border on paper */
+    box-shadow: none !important;
+    border: 1px solid #dfe3ea;
+    break-inside: avoid;
+  }
+  .card:hover,
+  .hover\:bg-slate-50:hover {
+    box-shadow: none !important;
+    background: inherit !important;
+  }
+  .card-title {
+    margin-bottom: 6px !important;
+  }
+  .card-title h2 {
+    font-size: 11px !important;
+  }
+  .card-title span,
+  .kpi-sub {
+    font-size: 8.5px !important;
+  }
+  .kpi > div:first-child {
+    font-size: 10px !important;
+  }
+  .donut .text-lg {
+    font-size: 14px !important;
+  }
+
+  /* KPI row: always 3 equal columns on paper */
+  .kpis {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+  .kpi-icon {
+    width: 18px !important;
+    height: 18px !important;
+  }
+  .kpi-icon svg {
+    width: 11px !important;
+    height: 11px !important;
+  }
+  .kpi-value {
+    margin-top: 4px !important;
+    font-size: 17px !important;
+  }
+  .kpi-sub {
+    margin-top: 1px !important;
+  }
+
+  /* 60 / 40 main grid */
+  .main-grid {
+    display: grid !important;
+    grid-template-columns: 3fr 2fr !important;
+    gap: 8px !important;
+  }
+  .main-grid > .card {
+    grid-column: auto !important;
+  }
+  .breakdown {
+    flex-direction: row !important;
+    gap: 14px !important;
+  }
+  .donut {
+    width: 132px !important;
+    height: 132px !important;
+  }
+  .cat-row + .cat-row {
+    margin-top: 5px !important;
+  }
+  .cat-row .text-sm {
+    font-size: 10px !important;
+  }
+  .cat-bar {
+    height: 4px !important;
+    margin-top: 2px !important;
+  }
+
+  .susp-row {
+    padding-top: 4px !important;
+    padding-bottom: 4px !important;
+  }
+  .susp-row .text-sm {
+    font-size: 10px !important;
+  }
+  .susp-row .text-xs,
+  .susp-row .text-\[11px\] {
+    font-size: 8.5px !important;
+  }
+
+  /* Ledger: two newspaper columns with compact rows */
+  .ledger [role='table'] {
+    font-size: 9px !important;
+  }
+  .ledger-heads {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 18px;
+  }
+  .print-only-head {
+    display: grid !important;
+  }
+  .ledger-head {
+    font-size: 7.5px !important;
+    padding-bottom: 3px !important;
+  }
+  .ledger-body {
+    columns: 2;
+    column-gap: 18px;
+  }
+  .ledger-grid {
+    grid-template-columns: 3.2rem minmax(0, 1.6fr) minmax(0, 1fr) 4.6rem;
+    column-gap: 6px;
+  }
+  .ledger-row {
+    break-inside: avoid;
+    padding-top: 1.5px !important;
+    padding-bottom: 1.5px !important;
+    line-height: 1.25;
+  }
+  .ledger-row:last-child {
+    border-bottom-width: 1px !important;
+  }
+  .ledger-total {
+    padding-top: 4px !important;
+    font-size: 9.5px !important;
+  }
+  .print-footer {
+    padding-top: 4px !important;
+    font-size: 8px !important;
+  }
+}
