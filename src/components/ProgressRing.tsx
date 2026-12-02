@@ -12,7 +12,7 @@ const R = (SIZE - STROKE) / 2
 const C = 2 * Math.PI * R
 
 /** Eases the displayed number toward the target so jumps (e.g. 90 → 100) count up smoothly. */
-function useTweened(target: number, duration = 300) {
+function useTweened(target: number, duration = 350) {
   const [value, setValue] = useState(target)
   const fromRef = useRef(target)
   const valueRef = useRef(target)

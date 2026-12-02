@@ -163,15 +163,27 @@ function readAsBase64(file: File): Promise<string> {
 /** Progress events for the round progress bar. */
 export type ProgressUpdate =
   | { stage: 'reading'; fraction: number; detail?: string }
-  | { stage: 'analyzing'; detail?: string }
+  | { stage: 'analyzing'; detail?: string; estimatedSeconds?: number }
 
 export type ProgressFn = (update: ProgressUpdate) => void
+
+/**
+ * Rough end-to-end processing time used to pace the progress ring.
+ * Short (<= 4,000 chars) or CSV: 12s · Medium (<= 12,000 chars): 22s · Long or scanned/image: 35s.
+ */
+export function estimateSeconds(mode: 'pdf-text' | 'csv-text' | 'inline', chars: number): number {
+  if (mode === 'inline') return 35
+  if (mode === 'csv-text' || chars <= 4_000) return 12
+  if (chars <= 12_000) return 22
+  return 35
+}
 
 interface Prepared {
   part: Part
   mode: 'pdf-text' | 'csv-text' | 'inline'
   /** Shown under the progress ring while Gemini works. */
   summary: string
+  estimatedSeconds: number
 }
 
 async function prepareInput(file: File, kind: FileKind, onProgress: ProgressFn): Promise<Prepared> {
@@ -179,7 +191,7 @@ async function prepareInput(file: File, kind: FileKind, onProgress: ProgressFn):
     onProgress({ stage: 'reading', fraction: 0.5 })
     const text = await file.text()
     onProgress({ stage: 'reading', fraction: 1 })
-    return { mode: 'csv-text', summary: 'CSV export sent as text', part: { text: `CREDIT CARD STATEMENT (CSV export, file "${file.name}"):\n\n${text}` } }
+    return { mode: 'csv-text', summary: 'CSV export sent as text', estimatedSeconds: estimateSeconds('csv-text', text.length), part: { text: `CREDIT CARD STATEMENT (CSV export, file "${file.name}"):\n\n${text}` } }
   }
 
   if (kind === 'pdf') {
@@ -198,6 +210,7 @@ async function prepareInput(file: File, kind: FileKind, onProgress: ProgressFn):
       return {
         mode: 'pdf-text',
         summary: `${pagesLabel} read${skipped}`,
+        estimatedSeconds: estimateSeconds('pdf-text', body.length),
         part: {
           text: `CREDIT CARD STATEMENT (text extracted from PDF "${file.name}"; columns separated by TAB; legal disclosure sections removed).${note}\n\n${body}`,
         },
@@ -208,7 +221,7 @@ async function prepareInput(file: File, kind: FileKind, onProgress: ProgressFn):
     onProgress({ stage: 'reading', fraction: 1 })
   }
 
-  return { mode: 'inline', summary: kind === 'pdf' ? 'Scanned PDF sent as images' : 'Image sent for analysis', part: { inlineData: { mimeType: MIME[kind as Exclude<FileKind, 'csv'>], data: await readAsBase64(file) } } }
+  return { mode: 'inline', estimatedSeconds: estimateSeconds('inline', 0), summary: kind === 'pdf' ? 'Scanned PDF sent as images' : 'Image sent for analysis', part: { inlineData: { mimeType: MIME[kind as Exclude<FileKind, 'csv'>], data: await readAsBase64(file) } } }
 }
 
 class TimeoutError extends Error {}
@@ -244,7 +257,7 @@ export async function analyzeStatement(file: File, apiKey: string, onProgress: P
   const [{ GoogleGenAI, Type }, input] = await Promise.all([import('@google/genai'), prepareInput(file, kind, onProgress)])
   const ai = new GoogleGenAI({ apiKey })
 
-  onProgress({ stage: 'analyzing', detail: input.summary })
+  onProgress({ stage: 'analyzing', detail: input.summary, estimatedSeconds: input.estimatedSeconds })
 
   let noThinking = true
   const call = (signal: AbortSignal) =>
