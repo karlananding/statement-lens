@@ -1,5 +1,5 @@
-import { AlertCircle, FileText, KeyRound, ShieldCheck, Sparkles, TriangleAlert, UploadCloud } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { AlertCircle, EyeOff, FileText, KeyRound, ShieldCheck, Sparkles, TriangleAlert, UploadCloud } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import { ACCEPTED_EXTENSIONS, detectFileKind } from '../lib/gemini'
 import { ProgressRing, type ProgressState } from './ProgressRing'
 
@@ -16,7 +16,10 @@ interface Props {
 
 export function UploadStage({ busy, progress, error, hasKey, onFile, onSample, onOpenKey, onError }: Props) {
   const inputRef = useRef<HTMLInputElement>(null)
+  const confirmRef = useRef<HTMLButtonElement>(null)
   const [dragging, setDragging] = useState(false)
+  // A real file waits here for the privacy confirmation before anything is processed.
+  const [pending, setPending] = useState<File | null>(null)
 
   const pick = (file: File | undefined) => {
     if (!file || busy) return
@@ -24,8 +27,15 @@ export function UploadStage({ busy, progress, error, hasKey, onFile, onSample, o
       onError(`"${file.name}" is not supported. Upload a PDF, CSV, PNG or JPG statement.`)
       return
     }
-    onFile(file)
+    setPending(file)
   }
+
+  // Move keyboard focus to the confirm button once the privacy prompt renders.
+  useEffect(() => {
+    if (pending) confirmRef.current?.focus()
+  }, [pending])
+
+  const isImage = pending ? /\.(png|jpe?g)$/i.test(pending.name) || pending.type.startsWith('image/') : false
 
   return (
     <div className="mx-auto max-w-2xl py-10 sm:py-16">
@@ -93,6 +103,52 @@ export function UploadStage({ busy, progress, error, hasKey, onFile, onSample, o
         )}
       </div>
 
+      {pending && !busy && (
+        <div
+          role="alertdialog"
+          aria-labelledby="privacy-confirm-title"
+          aria-describedby="privacy-confirm-body"
+          className="no-print mt-4 rounded-2xl border border-sky-200 bg-sky-50 px-5 py-4"
+        >
+          <p id="privacy-confirm-title" className="flex items-center gap-2 text-sm font-semibold text-sky-950">
+            <ShieldCheck className="size-4 shrink-0" aria-hidden />
+            Before analyzing “{pending.name}”
+          </p>
+          <p id="privacy-confirm-body" className="mt-1.5 text-sm leading-relaxed text-sky-950/80">
+            For your privacy, please ensure sensitive personal details are removed or use &lsquo;Try Sample Statement&rsquo;. Free-tier
+            Gemini API keys may be subject to Google&apos;s data improvement terms.
+            {isImage && ' Image files are sent as-is: auto-redaction only applies to text PDFs and CSVs.'}
+          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <button
+              ref={confirmRef}
+              type="button"
+              onClick={() => {
+                const file = pending
+                setPending(null)
+                onFile(file)
+              }}
+              className="rounded-lg bg-sky-700 px-3.5 py-2 text-sm font-semibold text-white hover:bg-sky-800"
+            >
+              I understand, analyze file
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setPending(null)
+                onSample()
+              }}
+              className="rounded-lg bg-white px-3.5 py-2 text-sm font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
+            >
+              Use sample instead
+            </button>
+            <button type="button" onClick={() => setPending(null)} className="px-2 py-2 text-sm font-medium text-slate-500 hover:text-slate-800">
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
       {error && (
         <div role="alert" className="mt-4 flex items-start gap-2 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700 ring-1 ring-red-200">
           <AlertCircle className="mt-0.5 size-4 shrink-0" />
@@ -149,10 +205,17 @@ export function UploadStage({ busy, progress, error, hasKey, onFile, onSample, o
         </p>
       </aside>
 
-      <div className="mt-10 flex justify-center">
+      <div className="mt-10 flex flex-col items-center gap-2">
         <span className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-4 py-2 text-xs font-medium text-emerald-800 ring-1 ring-emerald-200">
           <ShieldCheck className="size-4" />
           Processed in-memory via Gemini API • No financial data is stored on any server.
+        </span>
+        <span
+          className="inline-flex items-center gap-2 rounded-full bg-slate-100 px-4 py-2 text-xs font-medium text-slate-700 ring-1 ring-slate-200"
+          title="Applies to text PDFs and CSVs. Image uploads and scanned PDFs are sent as pictures and cannot be redacted."
+        >
+          <EyeOff className="size-4" />
+          Auto-Redaction Active: Card &amp; SSN patterns are masked in your browser before AI analysis.
         </span>
       </div>
     </div>

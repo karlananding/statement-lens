@@ -91,7 +91,8 @@ export function ApiKeyModal({ onClose, onSaved }: Props) {
           </div>
 
           <p className="mt-3 text-xs leading-relaxed text-slate-500">
-            Saved only in this browser&apos;s localStorage and sent directly to Google&apos;s Gemini API. Get a key at{' '}
+            Kept only in this tab&apos;s session storage (wiped automatically when you close the tab) and sent directly to
+            Google&apos;s Gemini API. Get a key at{' '}
             <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer" className="text-indigo-600 underline">
               aistudio.google.com/apikey
             </a>
@@ -109,7 +110,7 @@ export function ApiKeyModal({ onClose, onSaved }: Props) {
               onClick={() => save('')}
               className="text-sm font-medium text-slate-500 hover:text-red-600"
             >
-              Clear saved key
+              Clear key
             </button>
             <div className="flex gap-2">
               <button type="button" onClick={onClose} className="rounded-lg px-3.5 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100">

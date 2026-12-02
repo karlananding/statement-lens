@@ -1,4 +1,4 @@
-import { HelpCircle, KeyRound, Printer, ScanSearch, Upload } from 'lucide-react'
+import { Eraser, HelpCircle, KeyRound, Printer, ScanSearch, Upload } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { ApiKeyModal } from './components/ApiKeyModal'
 import { Dashboard } from './components/Dashboard'
@@ -6,7 +6,7 @@ import { HowItWorksModal, TermsModal } from './components/InfoModals'
 import { ReviewGate } from './components/ReviewGate'
 import { SiteFooter } from './components/SiteFooter'
 import { UploadStage } from './components/UploadStage'
-import { analyzeStatement, resolveApiKey, type ProgressUpdate } from './lib/gemini'
+import { analyzeStatement, clearStoredApiKey, getStoredApiKey, resolveApiKey, type ProgressUpdate } from './lib/gemini'
 import { normalizeStatement } from './lib/rules'
 import { SAMPLE_STATEMENT } from './lib/sample'
 import { useLinearProgress } from './lib/useLinearProgress'
@@ -22,6 +22,11 @@ export default function App() {
   const [error, setError] = useState<string | null>(null)
   const [keyOpen, setKeyOpen] = useState(false)
   const [hasKey, setHasKey] = useState(() => Boolean(resolveApiKey()))
+  const [hasSessionKey, setHasSessionKey] = useState(() => Boolean(getStoredApiKey()))
+  const refreshKeyState = () => {
+    setHasKey(Boolean(resolveApiKey()))
+    setHasSessionKey(Boolean(getStoredApiKey()))
+  }
 
   const [infoModal, setInfoModal] = useState<'how' | 'terms' | null>(null)
   const closeInfo = useCallback(() => setInfoModal(null), [])
@@ -154,6 +159,19 @@ export default function App() {
                 title={hasKey ? 'Key configured' : 'No key configured'}
               />
             </button>
+            {hasSessionKey && (
+              <button
+                onClick={() => {
+                  clearStoredApiKey()
+                  refreshKeyState()
+                }}
+                title="Remove the Gemini API key from this tab now"
+                className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 ring-1 ring-slate-200 hover:bg-red-50 hover:text-red-700 hover:ring-red-200"
+              >
+                <Eraser className="size-4" />
+                <span className="hidden sm:inline">Clear Key</span>
+              </button>
+            )}
             {stage === 'dashboard' && (
               <button
                 onClick={() => window.print()}
@@ -190,7 +208,7 @@ export default function App() {
 
       <HowItWorksModal open={infoModal === 'how'} onClose={closeInfo} />
       <TermsModal open={infoModal === 'terms'} onClose={closeInfo} />
-      {keyOpen && <ApiKeyModal onClose={closeKey} onSaved={() => setHasKey(Boolean(resolveApiKey()))} />}
+      {keyOpen && <ApiKeyModal onClose={closeKey} onSaved={refreshKeyState} />}
     </div>
   )
 }

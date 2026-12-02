@@ -1,6 +1,7 @@
 import type { Part, Schema } from '@google/genai'
 import { CATEGORIES, SUSPICIOUS_REASONS, type RawStatement } from '../types'
 import { extractPdfText, trimBoilerplate } from './pdfText'
+import { describeRedactions, redactPII } from './redact'
 
 export const MODEL = 'gemini-3.8-flash'
 const STORAGE_KEY = 'statement-lens:gemini-api-key'
@@ -13,9 +14,18 @@ export const ACCEPTED_EXTENSIONS = ['.pdf', '.csv', '.png', '.jpg', '.jpeg'] as 
 
 // ---------- API key handling ----------
 
+// The key lives in sessionStorage only: it survives a reload but is wiped
+// automatically when the tab is closed. Older builds used localStorage, so any
+// key left there is deleted on startup rather than kept around indefinitely.
+try {
+  localStorage.removeItem(STORAGE_KEY)
+} catch {
+  /* storage unavailable */
+}
+
 export function getStoredApiKey(): string {
   try {
-    return localStorage.getItem(STORAGE_KEY) ?? ''
+    return sessionStorage.getItem(STORAGE_KEY) ?? ''
   } catch {
     return ''
   }
@@ -23,12 +33,14 @@ export function getStoredApiKey(): string {
 
 export function setStoredApiKey(key: string) {
   try {
-    if (key.trim()) localStorage.setItem(STORAGE_KEY, key.trim())
-    else localStorage.removeItem(STORAGE_KEY)
+    if (key.trim()) sessionStorage.setItem(STORAGE_KEY, key.trim())
+    else sessionStorage.removeItem(STORAGE_KEY)
   } catch {
     /* storage unavailable (private mode) — key just won't persist */
   }
 }
+
+export const clearStoredApiKey = () => setStoredApiKey('')
 
 export const envApiKey = (): string => (import.meta.env.VITE_GEMINI_API_KEY as string | undefined)?.trim() ?? ''
 
@@ -189,9 +201,16 @@ interface Prepared {
 async function prepareInput(file: File, kind: FileKind, onProgress: ProgressFn): Promise<Prepared> {
   if (kind === 'csv') {
     onProgress({ stage: 'reading', fraction: 0.5 })
-    const text = await file.text()
+    // Card/SSN/account patterns are masked in the browser before anything leaves it.
+    const { text, counts } = redactPII(await file.text())
     onProgress({ stage: 'reading', fraction: 1 })
-    return { mode: 'csv-text', summary: 'CSV export sent as text', estimatedSeconds: estimateSeconds('csv-text', text.length), part: { text: `CREDIT CARD STATEMENT (CSV export, file "${file.name}"):\n\n${text}` } }
+    return {
+      mode: 'csv-text',
+      summary: `CSV export sent as text · ${describeRedactions(counts)}`,
+      estimatedSeconds: estimateSeconds('csv-text', text.length),
+      // The file name is deliberately not sent (it can contain names or account digits).
+      part: { text: `CREDIT CARD STATEMENT (CSV export; [REDACTED-*] marks values masked for privacy):\n\n${text}` },
+    }
   }
 
   if (kind === 'pdf') {
@@ -203,16 +222,19 @@ async function prepareInput(file: File, kind: FileKind, onProgress: ProgressFn):
     if (meaningful(text) > MIN_PDF_TEXT_CHARS) {
       // Fall back to the untrimmed text if trimming ever leaves too little to work with.
       const trimmed = trimBoilerplate(text)
-      const body = meaningful(trimmed.text) > MIN_PDF_TEXT_CHARS ? trimmed.text : text
+      const kept = meaningful(trimmed.text) > MIN_PDF_TEXT_CHARS ? trimmed.text : text
+      // Card/SSN/account patterns are masked in the browser before anything leaves it.
+      const { text: body, counts } = redactPII(kept)
       const note = totalPages > pagesRead ? ` First ${pagesRead} of ${totalPages} pages.` : ''
       const pagesLabel = totalPages > pagesRead ? `${pagesRead} of ${totalPages} pages` : `${pagesRead} page${pagesRead === 1 ? '' : 's'}`
-      const skipped = body === trimmed.text && trimmed.removedLines > 0 ? ` · ${trimmed.removedLines} lines of legal text skipped` : ''
+      const skipped = kept === trimmed.text && trimmed.removedLines > 0 ? ` · ${trimmed.removedLines} lines of legal text skipped` : ''
       return {
         mode: 'pdf-text',
-        summary: `${pagesLabel} read${skipped}`,
+        summary: `${pagesLabel} read${skipped} · ${describeRedactions(counts)}`,
         estimatedSeconds: estimateSeconds('pdf-text', body.length),
         part: {
-          text: `CREDIT CARD STATEMENT (text extracted from PDF "${file.name}"; columns separated by TAB; legal disclosure sections removed).${note}\n\n${body}`,
+          // The file name is deliberately not sent (it can contain names or account digits).
+          text: `CREDIT CARD STATEMENT (text extracted from a PDF; columns separated by TAB; legal disclosure sections removed; [REDACTED-*] marks values masked for privacy).${note}\n\n${body}`,
         },
       }
     }
@@ -221,7 +243,7 @@ async function prepareInput(file: File, kind: FileKind, onProgress: ProgressFn):
     onProgress({ stage: 'reading', fraction: 1 })
   }
 
-  return { mode: 'inline', estimatedSeconds: estimateSeconds('inline', 0), summary: kind === 'pdf' ? 'Scanned PDF sent as images' : 'Image sent for analysis', part: { inlineData: { mimeType: MIME[kind as Exclude<FileKind, 'csv'>], data: await readAsBase64(file) } } }
+  return { mode: 'inline', estimatedSeconds: estimateSeconds('inline', 0), summary: kind === 'pdf' ? 'Scanned PDF sent as images (images can’t be auto-redacted)' : 'Image sent as-is (images can’t be auto-redacted)', part: { inlineData: { mimeType: MIME[kind as Exclude<FileKind, 'csv'>], data: await readAsBase64(file) } } }
 }
 
 class TimeoutError extends Error {}
