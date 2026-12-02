@@ -1,4 +1,4 @@
-import { CalendarDays, CheckCircle2, ShieldAlert, Wallet } from 'lucide-react'
+import { CalendarDays, CheckCircle2, RotateCcw, ShieldAlert, Wallet } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { CATEGORY_COLORS, CATEGORY_LABEL, money, REASON_STYLES, shortDate } from '../lib/format'
 import { buildLedgerRows, DEFAULT_SORT, type LedgerSort, type LedgerView, type SortKey } from '../lib/ledger'
@@ -128,7 +128,37 @@ export function Dashboard({ statement, onToggleAck }: Props) {
       {/* Main grid */}
       <section className="main-grid grid grid-cols-1 gap-5 lg:grid-cols-5">
         <div className="card lg:col-span-3">
-          <CardTitle title="Spending by Category" hint="Unreviewed suspicious charges are excluded" />
+          <div className="card-title mb-4">
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-sm font-semibold text-slate-900">Spending by Category</h2>
+              <div className="flex items-center gap-2">
+                <span className="text-xs text-slate-500">Unreviewed suspicious charges are excluded</span>
+                {category && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCategory(null)}
+                    title="Clear the category filter"
+                    className="no-print inline-flex items-center gap-1 rounded-md bg-indigo-50 px-2 py-1 text-xs font-medium text-indigo-700 ring-1 ring-indigo-200 hover:bg-indigo-100"
+                  >
+                    <RotateCcw className="size-3" aria-hidden />
+                    Reset
+                  </button>
+                )}
+              </div>
+            </div>
+            {slices.length > 0 && (
+              <p className="no-print mt-0.5 text-xs text-slate-500">
+                {category ? (
+                  <>
+                    Showing only <span className="font-medium text-slate-700">{CATEGORY_LABEL(category)}</span> below · click it again or
+                    Reset to show all
+                  </>
+                ) : (
+                  'Click any slice or category to filter transactions'
+                )}
+              </p>
+            )}
+          </div>
           {slices.length === 0 ? (
             <p className="py-12 text-center text-sm text-slate-500">No approved spending yet.</p>
           ) : (
