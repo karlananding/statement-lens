@@ -186,7 +186,7 @@ export default function App() {
         {stage === 'dashboard' && statement && <Dashboard statement={statement} onToggleAck={toggleAck} />}
       </main>
 
-      <SiteFooter onHowItWorks={() => setInfoModal('how')} onTerms={() => setInfoModal('terms')} />
+      <SiteFooter onTerms={() => setInfoModal('terms')} />
 
       <HowItWorksModal open={infoModal === 'how'} onClose={closeInfo} />
       <TermsModal open={infoModal === 'terms'} onClose={closeInfo} />
