@@ -7,6 +7,7 @@ import { ReviewGate } from './components/ReviewGate'
 import { SiteFooter } from './components/SiteFooter'
 import { UploadStage } from './components/UploadStage'
 import { analyzeStatement, clearStoredApiKey, getStoredApiKey, resolveApiKey, type ProgressUpdate } from './lib/gemini'
+import { CapacityError } from './lib/errors'
 import { normalizeStatement } from './lib/rules'
 import { SAMPLE_STATEMENT } from './lib/sample'
 import { useLinearProgress } from './lib/useLinearProgress'
@@ -20,6 +21,8 @@ export default function App() {
   const [busy, setBusy] = useState(false)
   const progress = useLinearProgress()
   const [error, setError] = useState<string | null>(null)
+  // Oversized statements get a friendly portfolio-scope banner instead of a raw error.
+  const [capacityIssue, setCapacityIssue] = useState<CapacityError | null>(null)
   const [keyOpen, setKeyOpen] = useState(false)
   const [hasKey, setHasKey] = useState(() => Boolean(resolveApiKey()))
   const [hasSessionKey, setHasSessionKey] = useState(() => Boolean(getStoredApiKey()))
@@ -51,6 +54,7 @@ export default function App() {
       return
     }
     setError(null)
+    setCapacityIssue(null)
     setBusy(true)
     progress.start()
 
@@ -68,7 +72,8 @@ export default function App() {
       await progress.finish()
       ingest(result)
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      if (err instanceof CapacityError) setCapacityIssue(err)
+      else setError(err instanceof Error ? err.message : String(err))
     } finally {
       progress.stop()
       setBusy(false)
@@ -77,6 +82,7 @@ export default function App() {
 
   const loadSample = () => {
     setError(null)
+    setCapacityIssue(null)
     ingest(normalizeStatement(structuredClone(SAMPLE_STATEMENT), 'sample'))
   }
 
@@ -105,6 +111,7 @@ export default function App() {
     if (busy) return
     setStatement(null)
     setError(null)
+    setCapacityIssue(null)
     setStage('upload')
   }
 
@@ -191,6 +198,11 @@ export default function App() {
             busy={busy}
             progress={progress.state}
             error={error}
+            capacityIssue={capacityIssue}
+            onCapacity={(issue) => {
+              setError(null)
+              setCapacityIssue(issue)
+            }}
             hasKey={hasKey}
             onFile={handleFile}
             onSample={loadSample}

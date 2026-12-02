@@ -1,5 +1,6 @@
-import { AlertCircle, EyeOff, FileText, KeyRound, ShieldCheck, Sparkles, TriangleAlert, UploadCloud } from 'lucide-react'
+import { AlertCircle, Expand, EyeOff, FileText, KeyRound, ShieldCheck, Sparkles, TriangleAlert, UploadCloud } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { CapacityError, LIMITS } from '../lib/errors'
 import { ACCEPTED_EXTENSIONS, detectFileKind } from '../lib/gemini'
 import { ProgressRing, type ProgressState } from './ProgressRing'
 
@@ -7,14 +8,16 @@ interface Props {
   busy: boolean
   progress: ProgressState
   error: string | null
+  capacityIssue: CapacityError | null
   hasKey: boolean
   onFile: (file: File) => void
   onSample: () => void
   onOpenKey: () => void
   onError: (msg: string) => void
+  onCapacity: (issue: CapacityError) => void
 }
 
-export function UploadStage({ busy, progress, error, hasKey, onFile, onSample, onOpenKey, onError }: Props) {
+export function UploadStage({ busy, progress, error, capacityIssue, hasKey, onFile, onSample, onOpenKey, onError, onCapacity }: Props) {
   const inputRef = useRef<HTMLInputElement>(null)
   const confirmRef = useRef<HTMLButtonElement>(null)
   const [dragging, setDragging] = useState(false)
@@ -25,6 +28,12 @@ export function UploadStage({ busy, progress, error, hasKey, onFile, onSample, o
     if (!file || busy) return
     if (!detectFileKind(file)) {
       onError(`"${file.name}" is not supported. Upload a PDF, CSV, PNG or JPG statement.`)
+      return
+    }
+    // Oversized files are flagged right away, before the privacy prompt.
+    if (file.size > LIMITS.maxBytes) {
+      setPending(null)
+      onCapacity(new CapacityError('size', `${(file.size / 1024 / 1024).toFixed(1)} MB; limit is ${LIMITS.maxBytes / 1024 / 1024} MB`))
       return
     }
     setPending(file)
@@ -91,7 +100,7 @@ export function UploadStage({ busy, progress, error, hasKey, onFile, onSample, o
             <p className="mt-4 font-medium text-slate-800">
               Drag & drop your statement, or <span className="text-indigo-600">browse</span>
             </p>
-            <p className="mt-1 text-sm text-slate-500">PDF, CSV, PNG or JPG · up to 20 MB</p>
+            <p className="mt-1 text-sm text-slate-500">PDF, CSV, PNG or JPG · up to 10 MB</p>
             <div className="mt-4 flex flex-wrap justify-center gap-1.5">
               {['Chase', 'Amex', 'Citi', 'Capital One', 'Bank of America'].map((b) => (
                 <span key={b} className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs text-slate-600">
@@ -99,9 +108,36 @@ export function UploadStage({ busy, progress, error, hasKey, onFile, onSample, o
                 </span>
               ))}
             </div>
+            <p className="no-print mt-4 max-w-md text-xs leading-relaxed text-slate-500">
+              Optimized for personal credit card statements (up to 15 pages / 10 MB). Large multi-card corporate statements may exceed
+              browser demo limits.
+            </p>
           </>
         )}
       </div>
+
+      {capacityIssue && !busy && (
+        <div role="alert" aria-labelledby="capacity-title" className="no-print mt-4 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4">
+          <p id="capacity-title" className="flex items-center gap-2 text-sm font-semibold text-amber-950">
+            <Expand className="size-4 shrink-0" aria-hidden />
+            Statement Exceeds Portfolio Demo Capacity
+          </p>
+          <p className="mt-1.5 text-sm leading-relaxed text-amber-950/80">
+            Statement Lens is built as a portfolio demonstration optimized for standard personal credit card statements. For the best
+            testing experience, please upload a shorter personal statement (with sensitive details redacted) or click &lsquo;Try Sample
+            Statement&rsquo; below.
+          </p>
+          <p className="mt-1 text-xs text-amber-900/60">Detected: {capacityIssue.detail}</p>
+          <button
+            type="button"
+            onClick={onSample}
+            className="mt-3 inline-flex items-center gap-2 rounded-lg bg-slate-900 px-3.5 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+          >
+            <Sparkles className="size-4" aria-hidden />
+            Load Sample Statement Instead
+          </button>
+        </div>
+      )}
 
       {pending && !busy && (
         <div

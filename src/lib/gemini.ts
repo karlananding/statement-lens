@@ -2,10 +2,10 @@ import type { Part, Schema } from '@google/genai'
 import { CATEGORIES, SUSPICIOUS_REASONS, type RawStatement } from '../types'
 import { extractPdfText, trimBoilerplate } from './pdfText'
 import { describeRedactions, redactPII } from './redact'
+import { CapacityError, LIMITS } from './errors'
 
 export const MODEL = 'gemini-3.8-flash'
 const STORAGE_KEY = 'statement-lens:gemini-api-key'
-const MAX_INLINE_BYTES = 20 * 1024 * 1024
 const REQUEST_TIMEOUT_MS = 120_000 // long multi-page statements need headroom
 /** Below this many characters a PDF is treated as scanned/image-only. */
 const MIN_PDF_TEXT_CHARS = 100
@@ -203,6 +203,9 @@ async function prepareInput(file: File, kind: FileKind, onProgress: ProgressFn):
     onProgress({ stage: 'reading', fraction: 0.5 })
     // Card/SSN/account patterns are masked in the browser before anything leaves it.
     const { text, counts } = redactPII(await file.text())
+    if (text.length > LIMITS.maxChars) {
+      throw new CapacityError('chars', `${text.length.toLocaleString()} characters; limit is ${LIMITS.maxChars.toLocaleString()}`)
+    }
     onProgress({ stage: 'reading', fraction: 1 })
     return {
       mode: 'csv-text',
@@ -214,8 +217,8 @@ async function prepareInput(file: File, kind: FileKind, onProgress: ProgressFn):
   }
 
   if (kind === 'pdf') {
-    // PdfPasswordError propagates as-is so the banner shows the exact message.
-    const { text, pagesRead, totalPages } = await extractPdfText(await file.arrayBuffer(), (done, total) =>
+    // PdfPasswordError and CapacityError (too many pages) propagate as-is to the UI.
+    const { text, pagesRead } = await extractPdfText(await file.arrayBuffer(), (done, total) =>
       onProgress({ stage: 'reading', fraction: total ? done / total : 1, detail: total ? `Page ${done} of ${total}` : undefined }),
     )
     const meaningful = (s: string) => s.replace(/--- Page \d+ ---/g, '').replace(/\s+/g, '').length
@@ -225,8 +228,10 @@ async function prepareInput(file: File, kind: FileKind, onProgress: ProgressFn):
       const kept = meaningful(trimmed.text) > MIN_PDF_TEXT_CHARS ? trimmed.text : text
       // Card/SSN/account patterns are masked in the browser before anything leaves it.
       const { text: body, counts } = redactPII(kept)
-      const note = totalPages > pagesRead ? ` First ${pagesRead} of ${totalPages} pages.` : ''
-      const pagesLabel = totalPages > pagesRead ? `${pagesRead} of ${totalPages} pages` : `${pagesRead} page${pagesRead === 1 ? '' : 's'}`
+      if (body.length > LIMITS.maxChars) {
+        throw new CapacityError('chars', `${body.length.toLocaleString()} characters after trimming; limit is ${LIMITS.maxChars.toLocaleString()}`)
+      }
+      const pagesLabel = `${pagesRead} page${pagesRead === 1 ? '' : 's'}`
       const skipped = kept === trimmed.text && trimmed.removedLines > 0 ? ` · ${trimmed.removedLines} lines of legal text skipped` : ''
       return {
         mode: 'pdf-text',
@@ -234,7 +239,7 @@ async function prepareInput(file: File, kind: FileKind, onProgress: ProgressFn):
         estimatedSeconds: estimateSeconds('pdf-text', body.length),
         part: {
           // The file name is deliberately not sent (it can contain names or account digits).
-          text: `CREDIT CARD STATEMENT (text extracted from a PDF; columns separated by TAB; legal disclosure sections removed; [REDACTED-*] marks values masked for privacy).${note}\n\n${body}`,
+          text: `CREDIT CARD STATEMENT (text extracted from a PDF; columns separated by TAB; legal disclosure sections removed; [REDACTED-*] marks values masked for privacy).\n\n${body}`,
         },
       }
     }
@@ -265,6 +270,12 @@ async function withTimeout<T>(ms: number, run: (signal: AbortSignal) => Promise<
   }
 }
 
+/** Errors meaning the statement is too big for one request (input or output tokens, payload size). */
+const isTokenLimit = (err: unknown) =>
+  /(input|maximum|max)[^.]{0,40}tokens?|tokens?[^.]{0,40}(exceed|limit)|context (length|window)|payload size|request entity too large|\b413\b/i.test(
+    errorMessage(err),
+  )
+
 /** Network drops and temporary server-side failures are worth one more try. */
 const isTransient = (err: unknown) =>
   !(err instanceof TimeoutError) &&
@@ -273,7 +284,9 @@ const isTransient = (err: unknown) =>
 export async function analyzeStatement(file: File, apiKey: string, onProgress: ProgressFn = () => {}): Promise<RawStatement> {
   const kind = detectFileKind(file)
   if (!kind) throw new Error('Unsupported file type. Upload a PDF, CSV, PNG or JPG statement.')
-  if (file.size > MAX_INLINE_BYTES) throw new Error('File is larger than 20 MB. Upload a smaller export.')
+  if (file.size > LIMITS.maxBytes) {
+    throw new CapacityError('size', `${(file.size / 1024 / 1024).toFixed(1)} MB; limit is ${LIMITS.maxBytes / 1024 / 1024} MB`)
+  }
   if (!apiKey) throw new Error('Add a Gemini API key first (API Key button in the header).')
 
   const [{ GoogleGenAI, Type }, input] = await Promise.all([import('@google/genai'), prepareInput(file, kind, onProgress)])
@@ -310,10 +323,9 @@ export async function analyzeStatement(file: File, apiKey: string, onProgress: P
       break
     } catch (err) {
       if (err instanceof TimeoutError) {
-        throw new Error(
-          `Gemini did not respond within ${REQUEST_TIMEOUT_MS / 1000} seconds. Try again, or upload a shorter statement export.`,
-        )
+        throw new CapacityError('timeout', `no response within ${REQUEST_TIMEOUT_MS / 1000} seconds`)
       }
+      if (isTokenLimit(err)) throw new CapacityError('tokens', 'input or output token limit reached')
       // If this model version refuses a zero thinking budget, retry with defaults.
       if (noThinking && /thinking/i.test(errorMessage(err))) {
         noThinking = false
@@ -331,6 +343,10 @@ export async function analyzeStatement(file: File, apiKey: string, onProgress: P
     }
   }
 
+  // A response cut off at the output-token limit can't be valid JSON: treat it as too large.
+  if (response.candidates?.[0]?.finishReason === 'MAX_TOKENS') {
+    throw new CapacityError('tokens', 'response exceeded the output token limit')
+  }
   const text = response.text
   if (!text) throw new Error('Gemini returned an empty response. Try again or use a clearer file.')
   try {

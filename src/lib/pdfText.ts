@@ -1,4 +1,5 @@
 import type { TextItem } from 'pdfjs-dist/types/src/display/api'
+import { CapacityError, LIMITS } from './errors'
 
 /** Items whose baselines are within this many PDF points share a row. */
 const ROW_TOLERANCE = 3
@@ -67,8 +68,8 @@ function layoutPage(items: TextItem[]): string {
     .join('\n')
 }
 
-/** Statements longer than this are almost always legal/marketing pages at the end. */
-export const MAX_PDF_PAGES = 15
+/** Personal statements fit well within this; longer PDFs are rejected as beyond demo scope. */
+export const MAX_PDF_PAGES = LIMITS.maxPages
 
 // Headings that start legal/disclosure sections with no new purchases in them.
 const BOILERPLATE_HEADING =
@@ -143,6 +144,10 @@ export async function extractPdfText(data: ArrayBuffer, onPage?: (done: number, 
   }
 
   try {
+    // Fail fast, before parsing anything, if the document is beyond demo scope.
+    if (doc.numPages > MAX_PDF_PAGES) {
+      throw new CapacityError('pages', `${doc.numPages} pages; limit is ${MAX_PDF_PAGES}`)
+    }
     const pages: string[] = []
     const toRead = Math.min(doc.numPages, MAX_PDF_PAGES)
     onPage?.(0, toRead)

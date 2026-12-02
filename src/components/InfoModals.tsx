@@ -53,7 +53,9 @@ export function HowItWorksModal({ open, onClose }: { open: boolean; onClose: () 
         <aside className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm leading-relaxed text-slate-600">
           <span className="font-semibold text-slate-800">Overview.</span> Statement Lens turns raw credit card statements from any
           bank (PDF, CSV, PNG, JPG) into a standardized, auditable one-page financial dashboard, combining multimodal AI with
-          deterministic validation.
+          deterministic validation. The category taxonomy (Dining, Groceries, Travel, etc.) and the $300 anomaly threshold are
+          calibrated specifically for <span className="font-medium text-slate-800">personal credit card statements</span> (up to 15
+          pages / 10 MB).
         </aside>
 
         <ol className="flex flex-col gap-5">
