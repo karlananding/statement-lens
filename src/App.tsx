@@ -1,4 +1,4 @@
-import { Eraser, HelpCircle, KeyRound, Printer, ScanSearch, Upload } from 'lucide-react'
+import { ArrowLeft, Eraser, HelpCircle, KeyRound, Printer, ScanSearch, Upload } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { ApiKeyModal } from './components/ApiKeyModal'
 import { Dashboard } from './components/Dashboard'
@@ -117,6 +117,27 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
+      {/* Portfolio utility bar (same layout as Paradox Maker): back to the hub + How It Works */}
+      <nav aria-label="Portfolio" className="utility-bar no-print border-b border-slate-200 bg-white">
+        <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+          <a
+            href="https://gunukim.com"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition-colors hover:text-slate-900"
+          >
+            <ArrowLeft className="size-3.5" aria-hidden />
+            gunukim.com
+          </a>
+          <button
+            type="button"
+            onClick={() => setInfoModal('how')}
+            className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:border-slate-900 hover:text-slate-900"
+          >
+            <HelpCircle className="size-3.5" aria-hidden />
+            How It Works
+          </button>
+        </div>
+      </nav>
+
       <header className="app-header no-print sticky top-0 z-30 border-b border-slate-200 bg-white/85 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
           <button onClick={reset} className="flex items-center gap-2" aria-label="Statement Lens home">
@@ -139,13 +160,6 @@ export default function App() {
           )}
 
           <div className="ml-auto flex items-center gap-2">
-            <button
-              onClick={() => setInfoModal('how')}
-              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
-            >
-              <HelpCircle className="size-4" />
-              <span className="hidden lg:inline">How It Works</span>
-            </button>
             {stage !== 'upload' && (
               <button
                 onClick={reset}
