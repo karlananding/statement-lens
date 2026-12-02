@@ -23,9 +23,9 @@ There are two ways to provide a key. A saved key takes priority:
 
 > ⚠️ Vite inlines `VITE_*` variables into the client bundle. Never run `npm run build` for a public deployment with a real key in `.env`. Deployed builds should use the in-app key setting. `.env` is gitignored.
 
-The model is `gemini-3.8-flash` (`MODEL` in `src/lib/gemini.ts`). It runs with `temperature: 0` and `thinkingConfig: { thinkingBudget: 0 }`; if a model version rejects a zero budget, the app retries once without it. Structured output is enforced with `responseSchema`, and every field is required. Each request has a 30-second timeout.
+The model is `gemini-3.8-flash` (`MODEL` in `src/lib/gemini.ts`). It runs with `temperature: 0` and `thinkingConfig: { thinkingBudget: 0 }`; if a model version rejects a zero budget, the app retries once without it. Structured output is enforced with `responseSchema`, and every field is required. Each request has a 120-second timeout, and a transient network or server error (5xx) is retried once automatically.
 
-**What gets sent:** text PDFs are read in the browser with `pdfjs-dist` (`src/lib/pdfText.ts`). Text is grouped into rows by Y position (±3pt), ordered left to right by X, and columns are joined with tabs. Only that text is sent. Scanned or image-only PDFs (100 characters of text or fewer), PNGs and JPGs are sent as inline base64. CSVs are sent as plain text. Password-protected PDFs are rejected with a clear message. The Gemini SDK and pdf.js are only loaded when needed.
+**What gets sent:** text PDFs are read in the browser with `pdfjs-dist` (`src/lib/pdfText.ts`), up to 15 pages. Legal and disclosure sections (e.g. "Important Information About Your Account", "Interest Charge Calculation", "Glossary of Terms") are trimmed and blank space is collapsed. Text is grouped into rows by Y position (±3pt), ordered left to right by X, and columns are joined with tabs. Only that text is sent. Scanned or image-only PDFs (100 characters of text or fewer), PNGs and JPGs are sent as inline base64. CSVs are sent as plain text. Password-protected PDFs are rejected with a clear message. The Gemini SDK and pdf.js are only loaded when needed.
 
 ## How it works
 

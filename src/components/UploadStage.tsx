@@ -1,10 +1,11 @@
-import { AlertCircle, FileText, KeyRound, Loader2, ShieldCheck, Sparkles, UploadCloud } from 'lucide-react'
+import { AlertCircle, FileText, KeyRound, ShieldCheck, Sparkles, UploadCloud } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { ACCEPTED_EXTENSIONS, detectFileKind } from '../lib/gemini'
+import { ProgressRing, type ProgressState } from './ProgressRing'
 
 interface Props {
   busy: boolean
-  progress: string
+  progress: ProgressState
   error: string | null
   hasKey: boolean
   onFile: (file: File) => void
@@ -71,16 +72,7 @@ export function UploadStage({ busy, progress, error, hasKey, onFile, onSample, o
           }}
         />
         {busy ? (
-          <>
-            <Loader2 className="size-10 animate-spin text-indigo-600" />
-            <p className="mt-4 font-medium text-slate-800">Analyzing statement…</p>
-            <p className="mt-1 text-sm text-slate-500" aria-live="polite">
-              {progress}
-            </p>
-            <div className="mt-5 h-1.5 w-56 overflow-hidden rounded-full bg-slate-100">
-              <div className="progress-bar h-full w-1/3 rounded-full bg-indigo-500" />
-            </div>
-          </>
+          <ProgressRing {...progress} />
         ) : (
           <>
             <span className="grid size-14 place-items-center rounded-full bg-indigo-50 text-indigo-600">

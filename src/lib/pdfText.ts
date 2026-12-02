@@ -67,8 +67,69 @@ function layoutPage(items: TextItem[]): string {
     .join('\n')
 }
 
-/** Extracts layout-preserving, tab-separated text from every page of a PDF. */
-export async function extractPdfText(data: ArrayBuffer): Promise<string> {
+/** Statements longer than this are almost always legal/marketing pages at the end. */
+export const MAX_PDF_PAGES = 15
+
+// Headings that start legal/disclosure sections with no new purchases in them.
+const BOILERPLATE_HEADING =
+  /^(important information( about your account)?|interest charge calculation|glossary( of terms)?|your billing rights|billing rights summary|important notices?|notice about|terms and conditions|privacy (notice|policy)|how (we calculate|to avoid paying) interest|explanation of (your )?(balance|interest)|information about your account|annual percentage rate \(apr\) for|year[- ]to[- ]date totals)/i
+
+// Headings that start transaction tables again, ending a boilerplate section.
+const ACTIVITY_HEADING =
+  /^(account activity|transactions?( detail| summary)?|purchases( and (other )?(charges|adjustments))?|payments,? (and )?(other )?credits|new (charges|purchases)|fees( charged)?|interest charged|cash advances?|balance transfers?)\b/i
+
+// Lines that must never be trimmed: Gemini needs them for statement_date / billing_period.
+const KEEP_LINE = /(closing date|statement date|billing (period|cycle)|opening\/closing)/i
+
+export interface TrimResult {
+  text: string
+  removedLines: number
+}
+
+/**
+ * Drops legal/disclosure sections (from a boilerplate heading until the next
+ * activity heading) and collapses runs of whitespace and blank lines, so the
+ * model only reads headers and transaction tables.
+ */
+export function trimBoilerplate(raw: string): TrimResult {
+  const out: string[] = []
+  let skipping = false
+  let removedLines = 0
+  for (const line of raw.split('\n')) {
+    const clean = line.replace(/ {2,}/g, ' ').replace(/\t{2,}/g, '\t').trim()
+    if (!clean) continue
+    if (clean.startsWith('--- Page ')) {
+      out.push(clean)
+      continue
+    }
+    const heading = clean.replace(/\t/g, ' ')
+    if (heading.length <= 90 && BOILERPLATE_HEADING.test(heading)) skipping = true
+    else if (heading.length <= 60 && ACTIVITY_HEADING.test(heading)) skipping = false
+
+    if (skipping && !KEEP_LINE.test(clean)) {
+      removedLines++
+      continue
+    }
+    out.push(clean)
+  }
+  // Drop page markers left with nothing under them.
+  const text = out
+    .filter((l, i) => !(l.startsWith('--- Page ') && (i === out.length - 1 || out[i + 1].startsWith('--- Page '))))
+    .join('\n')
+  return { text, removedLines }
+}
+
+export interface ExtractResult {
+  text: string
+  pagesRead: number
+  totalPages: number
+}
+
+/**
+ * Extracts layout-preserving, tab-separated text from up to MAX_PDF_PAGES pages.
+ * onPage reports (pagesDone, pagesToRead) after each page for progress UI.
+ */
+export async function extractPdfText(data: ArrayBuffer, onPage?: (done: number, total: number) => void): Promise<ExtractResult> {
   const pdfjs = await loadPdfjs()
   const task = pdfjs.getDocument({ data: new Uint8Array(data) })
   let doc
@@ -83,14 +144,17 @@ export async function extractPdfText(data: ArrayBuffer): Promise<string> {
 
   try {
     const pages: string[] = []
-    for (let p = 1; p <= doc.numPages; p++) {
+    const toRead = Math.min(doc.numPages, MAX_PDF_PAGES)
+    onPage?.(0, toRead)
+    for (let p = 1; p <= toRead; p++) {
       const page = await doc.getPage(p)
       const content = await page.getTextContent()
       const items = content.items.filter((i): i is TextItem => 'str' in i)
       pages.push(`--- Page ${p} ---\n${layoutPage(items)}`)
       page.cleanup()
+      onPage?.(p, toRead)
     }
-    return pages.join('\n\n')
+    return { text: pages.join('\n\n'), pagesRead: toRead, totalPages: doc.numPages }
   } finally {
     void task.destroy()
   }

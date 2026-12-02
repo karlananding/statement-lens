@@ -1,11 +1,11 @@
 import type { Part, Schema } from '@google/genai'
 import { CATEGORIES, SUSPICIOUS_REASONS, type RawStatement } from '../types'
-import { extractPdfText } from './pdfText'
+import { extractPdfText, trimBoilerplate } from './pdfText'
 
 export const MODEL = 'gemini-3.8-flash'
 const STORAGE_KEY = 'statement-lens:gemini-api-key'
 const MAX_INLINE_BYTES = 20 * 1024 * 1024
-const REQUEST_TIMEOUT_MS = 30_000
+const REQUEST_TIMEOUT_MS = 120_000 // long multi-page statements need headroom
 /** Below this many characters a PDF is treated as scanned/image-only. */
 const MIN_PDF_TEXT_CHARS = 100
 
@@ -160,54 +160,68 @@ function readAsBase64(file: File): Promise<string> {
 
 // ---------- Main call ----------
 
-export type ProgressFn = (message: string) => void
+/** Progress events for the round progress bar. */
+export type ProgressUpdate =
+  | { stage: 'reading'; fraction: number; detail?: string }
+  | { stage: 'analyzing'; detail?: string }
+
+export type ProgressFn = (update: ProgressUpdate) => void
 
 interface Prepared {
   part: Part
   mode: 'pdf-text' | 'csv-text' | 'inline'
+  /** Shown under the progress ring while Gemini works. */
+  summary: string
 }
 
 async function prepareInput(file: File, kind: FileKind, onProgress: ProgressFn): Promise<Prepared> {
   if (kind === 'csv') {
-    onProgress('Reading CSV export...')
+    onProgress({ stage: 'reading', fraction: 0.5 })
     const text = await file.text()
-    return { mode: 'csv-text', part: { text: `CREDIT CARD STATEMENT (CSV export, file "${file.name}"):
-
-${text}` } }
+    onProgress({ stage: 'reading', fraction: 1 })
+    return { mode: 'csv-text', summary: 'CSV export sent as text', part: { text: `CREDIT CARD STATEMENT (CSV export, file "${file.name}"):\n\n${text}` } }
   }
 
   if (kind === 'pdf') {
-    onProgress('Extracting document text...')
     // PdfPasswordError propagates as-is so the banner shows the exact message.
-    const text = await extractPdfText(await file.arrayBuffer())
-    const meaningful = text.replace(/--- Page \d+ ---/g, '').replace(/\s+/g, '')
-    if (meaningful.length > MIN_PDF_TEXT_CHARS) {
+    const { text, pagesRead, totalPages } = await extractPdfText(await file.arrayBuffer(), (done, total) =>
+      onProgress({ stage: 'reading', fraction: total ? done / total : 1, detail: total ? `Page ${done} of ${total}` : undefined }),
+    )
+    const meaningful = (s: string) => s.replace(/--- Page \d+ ---/g, '').replace(/\s+/g, '').length
+    if (meaningful(text) > MIN_PDF_TEXT_CHARS) {
+      // Fall back to the untrimmed text if trimming ever leaves too little to work with.
+      const trimmed = trimBoilerplate(text)
+      const body = meaningful(trimmed.text) > MIN_PDF_TEXT_CHARS ? trimmed.text : text
+      const note = totalPages > pagesRead ? ` First ${pagesRead} of ${totalPages} pages.` : ''
+      const pagesLabel = totalPages > pagesRead ? `${pagesRead} of ${totalPages} pages` : `${pagesRead} page${pagesRead === 1 ? '' : 's'}`
+      const skipped = body === trimmed.text && trimmed.removedLines > 0 ? ` · ${trimmed.removedLines} lines of legal text skipped` : ''
       return {
         mode: 'pdf-text',
-        part: { text: `CREDIT CARD STATEMENT (text extracted from PDF "${file.name}"; columns separated by TAB):
-
-${text}` },
+        summary: `${pagesLabel} read${skipped}`,
+        part: {
+          text: `CREDIT CARD STATEMENT (text extracted from PDF "${file.name}"; columns separated by TAB; legal disclosure sections removed).${note}\n\n${body}`,
+        },
       }
     }
-    onProgress('No text layer found (scanned PDF). Preparing page images...')
+    onProgress({ stage: 'reading', fraction: 1, detail: 'No text layer found (scanned PDF). Sending page images…' })
+  } else {
+    onProgress({ stage: 'reading', fraction: 1 })
   }
 
-  return { mode: 'inline', part: { inlineData: { mimeType: MIME[kind as Exclude<FileKind, 'csv'>], data: await readAsBase64(file) } } }
+  return { mode: 'inline', summary: kind === 'pdf' ? 'Scanned PDF sent as images' : 'Image sent for analysis', part: { inlineData: { mimeType: MIME[kind as Exclude<FileKind, 'csv'>], data: await readAsBase64(file) } } }
 }
 
 class TimeoutError extends Error {}
 
-/** Races a request against the shared deadline and aborts it when time runs out. */
-async function withDeadline<T>(deadline: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
-  const remaining = deadline - Date.now()
-  if (remaining <= 0) throw new TimeoutError()
+/** Runs one request with its own timeout, aborting it when time runs out. */
+async function withTimeout<T>(ms: number, run: (signal: AbortSignal) => Promise<T>): Promise<T> {
   const controller = new AbortController()
   let timer: number | undefined
   const timeout = new Promise<never>((_, reject) => {
     timer = window.setTimeout(() => {
       controller.abort()
       reject(new TimeoutError())
-    }, remaining)
+    }, ms)
   })
   try {
     return await Promise.race([run(controller.signal), timeout])
@@ -215,6 +229,11 @@ async function withDeadline<T>(deadline: number, run: (signal: AbortSignal) => P
     window.clearTimeout(timer)
   }
 }
+
+/** Network drops and temporary server-side failures are worth one more try. */
+const isTransient = (err: unknown) =>
+  !(err instanceof TimeoutError) &&
+  /Failed to fetch|NetworkError|network|ECONNRESET|socket|\b50[0234]\b|UNAVAILABLE|INTERNAL|overloaded|try again/i.test(errorMessage(err))
 
 export async function analyzeStatement(file: File, apiKey: string, onProgress: ProgressFn = () => {}): Promise<RawStatement> {
   const kind = detectFileKind(file)
@@ -225,10 +244,10 @@ export async function analyzeStatement(file: File, apiKey: string, onProgress: P
   const [{ GoogleGenAI, Type }, input] = await Promise.all([import('@google/genai'), prepareInput(file, kind, onProgress)])
   const ai = new GoogleGenAI({ apiKey })
 
-  onProgress('Analyzing transactions with Gemini 3.8 Flash...')
-  const deadline = Date.now() + REQUEST_TIMEOUT_MS
+  onProgress({ stage: 'analyzing', detail: input.summary })
 
-  const call = (signal: AbortSignal, noThinking: boolean) =>
+  let noThinking = true
+  const call = (signal: AbortSignal) =>
     ai.models.generateContent({
       model: MODEL,
       contents: [
@@ -249,19 +268,32 @@ export async function analyzeStatement(file: File, apiKey: string, onProgress: P
     })
 
   let response
-  try {
+  let retriedTransient = false
+  for (;;) {
     try {
-      response = await withDeadline(deadline, (signal) => call(signal, true))
+      response = await withTimeout(REQUEST_TIMEOUT_MS, call)
+      break
     } catch (err) {
-      // If this model version refuses a zero thinking budget, retry once with defaults.
-      if (err instanceof TimeoutError || !/thinking/i.test(errorMessage(err))) throw err
-      response = await withDeadline(deadline, (signal) => call(signal, false))
+      if (err instanceof TimeoutError) {
+        throw new Error(
+          `Gemini did not respond within ${REQUEST_TIMEOUT_MS / 1000} seconds. Try again, or upload a shorter statement export.`,
+        )
+      }
+      // If this model version refuses a zero thinking budget, retry with defaults.
+      if (noThinking && /thinking/i.test(errorMessage(err))) {
+        noThinking = false
+        continue
+      }
+      // One automatic retry for a transient network/server hiccup.
+      if (!retriedTransient && isTransient(err)) {
+        retriedTransient = true
+        onProgress({ stage: 'analyzing', detail: 'Connection hiccup, retrying…' })
+        await new Promise((r) => setTimeout(r, 1500))
+        onProgress({ stage: 'analyzing', detail: `Reconnected · ${input.summary}` })
+        continue
+      }
+      throw new Error(friendlyError(err))
     }
-  } catch (err) {
-    if (err instanceof TimeoutError) {
-      throw new Error(`Gemini did not respond within ${REQUEST_TIMEOUT_MS / 1000} seconds. Try again, or upload a shorter statement.`)
-    }
-    throw new Error(friendlyError(err))
   }
 
   const text = response.text
