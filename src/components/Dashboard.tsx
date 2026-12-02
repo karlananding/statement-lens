@@ -235,6 +235,7 @@ export function Dashboard({ statement, onToggleAck }: Props) {
       <footer className="print-footer hidden border-t border-slate-300 pt-1.5 text-center text-[10px] text-slate-500">
         Statement Lens Archive • Generated on{' '}
         {generatedOn}
+        {' • © 2026 Gunu Kim (gunukim.com) · Statement Lens™'}
         {pending.length > 0 && ` • ${pending.length} suspicious charge${pending.length === 1 ? '' : 's'} (${money(pendingTotal)}) pending review, excluded from totals`}
       </footer>
     </div>

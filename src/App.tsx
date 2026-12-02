@@ -1,8 +1,10 @@
-import { KeyRound, Printer, ScanSearch, Upload } from 'lucide-react'
+import { HelpCircle, KeyRound, Printer, ScanSearch, Upload } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { ApiKeyModal } from './components/ApiKeyModal'
 import { Dashboard } from './components/Dashboard'
+import { HowItWorksModal, TermsModal } from './components/InfoModals'
 import { ReviewGate } from './components/ReviewGate'
+import { SiteFooter } from './components/SiteFooter'
 import { UploadStage } from './components/UploadStage'
 import { analyzeStatement, resolveApiKey, type ProgressUpdate } from './lib/gemini'
 import { normalizeStatement } from './lib/rules'
@@ -20,6 +22,9 @@ export default function App() {
   const [error, setError] = useState<string | null>(null)
   const [keyOpen, setKeyOpen] = useState(false)
   const [hasKey, setHasKey] = useState(() => Boolean(resolveApiKey()))
+
+  const [infoModal, setInfoModal] = useState<'how' | 'terms' | null>(null)
+  const closeInfo = useCallback(() => setInfoModal(null), [])
 
   const closeKey = useCallback(() => setKeyOpen(false), [])
 
@@ -99,7 +104,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
+    <div className="flex min-h-screen flex-col bg-slate-50 text-slate-900">
       <header className="app-header no-print sticky top-0 z-30 border-b border-slate-200 bg-white/85 backdrop-blur">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 sm:px-6">
           <button onClick={reset} className="flex items-center gap-2" aria-label="Statement Lens home">
@@ -122,6 +127,13 @@ export default function App() {
           )}
 
           <div className="ml-auto flex items-center gap-2">
+            <button
+              onClick={() => setInfoModal('how')}
+              className="inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"
+            >
+              <HelpCircle className="size-4" />
+              <span className="hidden lg:inline">How It Works</span>
+            </button>
             {stage !== 'upload' && (
               <button
                 onClick={reset}
@@ -155,7 +167,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 sm:px-6">
+      <main className="mx-auto w-full max-w-6xl flex-1 px-4 sm:px-6">
         {stage === 'upload' && (
           <UploadStage
             busy={busy}
@@ -174,6 +186,10 @@ export default function App() {
         {stage === 'dashboard' && statement && <Dashboard statement={statement} onToggleAck={toggleAck} />}
       </main>
 
+      <SiteFooter onHowItWorks={() => setInfoModal('how')} onTerms={() => setInfoModal('terms')} />
+
+      <HowItWorksModal open={infoModal === 'how'} onClose={closeInfo} />
+      <TermsModal open={infoModal === 'terms'} onClose={closeInfo} />
       {keyOpen && <ApiKeyModal onClose={closeKey} onSaved={() => setHasKey(Boolean(resolveApiKey()))} />}
     </div>
   )
