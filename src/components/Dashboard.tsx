@@ -1,6 +1,7 @@
 import { CalendarDays, CheckCircle2, ShieldAlert, Wallet } from 'lucide-react'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { CATEGORY_COLORS, CATEGORY_LABEL, money, REASON_STYLES, shortDate } from '../lib/format'
+import { buildLedgerRows, DEFAULT_SORT, type LedgerSort, type LedgerView, type SortKey } from '../lib/ledger'
 import { isApproved, type Category, type Statement, type Transaction } from '../types'
 import { DonutChart, type Slice } from './DonutChart'
 import { Ledger } from './Ledger'
@@ -18,6 +19,7 @@ const byDate = (a: Transaction, b: Transaction) => a.date.localeCompare(b.date) 
  * everything on one Letter page regardless of row count.
  */
 function printZoom(ledgerRows: number, suspiciousRows: number) {
+  // suspiciousRows = rows actually printed (acknowledged ones are hidden on paper)
   const PAGE = 10.3 * 96 - 30 // 11in minus 2 x 0.35in margins, minus safety buffer
   const title = 53
   const kpis = 84
@@ -49,13 +51,34 @@ export function Dashboard({ statement, onToggleAck }: Props) {
     return { approved, suspicious, pending, approvedTotal, pendingTotal, slices }
   }, [txns])
 
+  // Ledger controls: donut category filter, Detailed/Summary view and column sort.
+  const [selectedCategory, setSelectedCategory] = useState<Category | null>(null)
+  const [view, setView] = useState<LedgerView>('detailed')
+  const [sort, setSort] = useState<LedgerSort>(DEFAULT_SORT)
+
+  // A category can disappear (e.g. un-acknowledging its only charge); drop a stale filter.
+  const category = selectedCategory && slices.some((s) => s.category === selectedCategory) ? selectedCategory : null
+  const ledgerRows = useMemo(() => buildLedgerRows(approved, category, view, sort), [approved, category, view, sort])
+  const dirty = category !== null || view !== 'detailed' || sort.key !== DEFAULT_SORT.key || sort.dir !== DEFAULT_SORT.dir
+
+  const toggleCategory = useCallback((c: Category) => setSelectedCategory((cur) => (cur === c ? null : c)), [])
+  const toggleSort = useCallback(
+    (key: SortKey) => setSort((s) => (s.key === key ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' } : { key, dir: 'asc' })),
+    [],
+  )
+  const resetLedger = useCallback(() => {
+    setSelectedCategory(null)
+    setView('detailed')
+    setSort(DEFAULT_SORT)
+  }, [])
+
   useEffect(() => {
     const root = document.documentElement
-    root.style.setProperty('--print-zoom', String(printZoom(approved.length, suspicious.length)))
+    root.style.setProperty('--print-zoom', String(printZoom(ledgerRows.length, Math.max(1, pending.length))))
     return () => {
       root.style.removeProperty('--print-zoom')
     }
-  }, [approved.length, suspicious.length])
+  }, [ledgerRows.length, pending.length])
 
   const maxShare = slices[0]?.share ?? 0
 
@@ -110,10 +133,21 @@ export function Dashboard({ statement, onToggleAck }: Props) {
             <p className="py-12 text-center text-sm text-slate-500">No approved spending yet.</p>
           ) : (
             <div className="breakdown flex flex-col items-center gap-6 sm:flex-row sm:items-center">
-              <DonutChart slices={slices} total={approvedTotal} />
-              <ol className="w-full flex-1 space-y-2.5">
-                {slices.map((s) => (
+              <DonutChart slices={slices} total={approvedTotal} selected={category} onSelect={toggleCategory} />
+              <ol className="w-full flex-1 space-y-1">
+                {slices.map((s) => {
+                  const isActive = category === s.category
+                  return (
                   <li key={s.category} className="cat-row">
+                    <button
+                      type="button"
+                      onClick={() => toggleCategory(s.category)}
+                      aria-pressed={isActive}
+                      title={isActive ? 'Clear category filter' : `Show only ${CATEGORY_LABEL(s.category)} transactions`}
+                      className={`cat-btn -mx-2 block w-[calc(100%+1rem)] rounded-lg px-2 py-1 text-left transition ${
+                        isActive ? 'bg-slate-100 ring-1 ring-slate-200' : 'hover:bg-slate-50'
+                      } ${category && !isActive ? 'opacity-45' : ''}`}
+                    >
                     <div className="flex items-center gap-2 text-sm">
                       <span className="size-2.5 shrink-0 rounded-sm" style={{ background: CATEGORY_COLORS[s.category] }} />
                       <span className="font-medium text-slate-800">{CATEGORY_LABEL(s.category)}</span>
@@ -126,8 +160,10 @@ export function Dashboard({ statement, onToggleAck }: Props) {
                         style={{ width: `${maxShare ? (s.share / maxShare) * 100 : 0}%`, background: CATEGORY_COLORS[s.category] }}
                       />
                     </div>
+                    </button>
                   </li>
-                ))}
+                  )
+                })}
               </ol>
             </div>
           )}
@@ -146,7 +182,7 @@ export function Dashboard({ statement, onToggleAck }: Props) {
           ) : (
             <ul className="susp-list -mx-1 divide-y divide-slate-100">
               {suspicious.map((t) => (
-                <li key={t.id} className="susp-row flex items-center gap-3 px-1 py-2.5">
+                <li key={t.id} className={`susp-row flex items-center gap-3 px-1 py-2.5 ${t.acknowledged ? 'ack-print-hide' : ''}`}>
                   <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
                     <input
                       type="checkbox"
@@ -175,10 +211,26 @@ export function Dashboard({ statement, onToggleAck }: Props) {
               ))}
             </ul>
           )}
+          {suspicious.length > 0 && pending.length === 0 && (
+            <div className="print-all-reviewed hidden items-center gap-1.5 py-2 text-emerald-700">
+              <CheckCircle2 className="size-3.5" />
+              All flagged items reviewed &amp; approved
+            </div>
+          )}
         </div>
       </section>
 
-      <Ledger rows={approved} total={approvedTotal} />
+      <Ledger
+        rows={ledgerRows}
+        view={view}
+        sort={sort}
+        category={category}
+        dirty={dirty}
+        onSort={toggleSort}
+        onView={setView}
+        onClearCategory={() => setSelectedCategory(null)}
+        onReset={resetLedger}
+      />
 
       <footer className="print-footer hidden border-t border-slate-300 pt-1.5 text-center text-[10px] text-slate-500">
         Statement Lens Archive • Generated on{' '}

@@ -32,9 +32,34 @@ html {
     color: var(--color-amber-700);
   }
 
+  /* Summary mode: "3x" badge after the merchant and "(3 txns)" after the date.
+     Generated from data-count so copy-paste gets only the plain values. */
+  .txn-count::after {
+    content: attr(data-count) 'x';
+    margin-left: 0.4rem;
+    padding: 0 0.35rem;
+    border-radius: 9999px;
+    background: var(--color-slate-100);
+    color: var(--color-slate-600);
+    font-size: 10px;
+    font-weight: 600;
+  }
+  .txn-count.reviewed::after {
+    content: attr(data-count) 'x  ·  ✓ reviewed';
+    color: var(--color-amber-700);
+  }
+  .txn-range::after {
+    content: ' (' attr(data-count) ' txns)';
+    color: var(--color-slate-400);
+  }
+
   .ledger-print {
     display: none;
   }
+}
+
+.donut-slice:focus {
+  outline: none;
 }
 
 @keyframes progress-slide {
@@ -162,11 +187,21 @@ html {
     gap: 14px !important;
   }
   .donut {
-    width: 132px !important;
-    height: 132px !important;
+    width: 140px !important;
+    height: 140px !important;
+  }
+  .donut .text-xl {
+    font-size: 13px !important;
+  }
+  .donut-slice {
+    transition: none !important;
   }
   .cat-row + .cat-row {
-    margin-top: 5px !important;
+    margin-top: 3px !important;
+  }
+  .cat-btn {
+    padding: 1px 4px !important;
+    box-shadow: none !important;
   }
   .cat-row .text-sm {
     font-size: 10px !important;
@@ -187,6 +222,25 @@ html {
   .susp-row .text-\[11px\] {
     font-size: 8.5px !important;
   }
+  /* Acknowledged charges are approved: only unresolved alerts print */
+  .ack-print-hide {
+    display: none !important;
+  }
+  .print-all-reviewed {
+    display: flex !important;
+    font-size: 10px;
+    font-weight: 500;
+  }
+  .filter-badge {
+    font-size: 8.5px !important;
+    padding: 0 6px !important;
+  }
+  .txn-count::after {
+    font-size: 7.5px;
+  }
+  .txn-range::after {
+    font-size: 8px;
+  }
 
   /* Ledger: two side-by-side tables (same sorted order) with compact rows */
   .ledger-screen {
@@ -204,6 +258,9 @@ html {
   }
   .ledger-print col:first-child {
     width: 4rem !important;
+  }
+  .ledger-print col.col-date.w-\[9\.5rem\] {
+    width: 6.2rem !important;
   }
   .ledger-print col:nth-child(3) {
     width: 27% !important;
@@ -229,7 +286,11 @@ html {
     font-size: 9.5px;
   }
   .ledger-print .reviewed::after {
+    content: '✓';
     font-size: 7.5px;
+  }
+  .ledger-print .txn-count.reviewed::after {
+    content: attr(data-count) 'x ✓';
   }
   .ledger-print .cat-dot {
     width: 6px;
