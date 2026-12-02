@@ -1,4 +1,4 @@
-import { AlertCircle, FileText, KeyRound, ShieldCheck, Sparkles, UploadCloud } from 'lucide-react'
+import { AlertCircle, FileText, KeyRound, ShieldCheck, Sparkles, TriangleAlert, UploadCloud } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { ACCEPTED_EXTENSIONS, detectFileKind } from '../lib/gemini'
 import { ProgressRing, type ProgressState } from './ProgressRing'
@@ -126,6 +126,28 @@ export function UploadStage({ busy, progress, error, hasKey, onFile, onSample, o
           Fictional November 2026 statement · no API key needed
         </p>
       </div>
+
+      <aside
+        aria-labelledby="portfolio-disclaimer-title"
+        className="no-print mt-8 rounded-2xl border border-amber-200 bg-amber-50/70 px-5 py-4 text-left"
+      >
+        <p
+          id="portfolio-disclaimer-title"
+          className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold tracking-wide text-amber-900 uppercase ring-1 ring-amber-200"
+        >
+          <TriangleAlert className="size-3.5" aria-hidden />
+          Portfolio Demonstration Only • No Liability
+        </p>
+        <p className="mt-2.5 text-xs leading-relaxed text-amber-950/80">
+          Created by Gunu Kim (
+          <a href="https://gunukim.com" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-amber-950">
+            gunukim.com
+          </a>
+          ) strictly for portfolio demonstration and evaluation purposes—not for commercial distribution, production financial
+          accounting, or personal reliance. All outputs are provided &lsquo;as-is&rsquo; without warranty, and the creator assumes no
+          responsibility or liability for any inaccuracies, data issues, or damages resulting from use.
+        </p>
+      </aside>
 
       <div className="mt-10 flex justify-center">
         <span className="inline-flex items-center gap-2 rounded-full bg-emerald-50 px-4 py-2 text-xs font-medium text-emerald-800 ring-1 ring-emerald-200">

@@ -82,7 +82,62 @@ export function HowItWorksModal({ open, onClose }: { open: boolean; onClose: () 
   )
 }
 
+const link = 'text-indigo-600 underline underline-offset-2'
+
+// Order matters: the portfolio-purpose, as-is/liability and user-responsibility
+// clauses come first so they are the first thing a reader sees.
 const TERMS: { title: string; body: ReactNode }[] = [
+  {
+    title: 'Portfolio Demonstration Purpose Only (Non-Commercial / Non-Distribution)',
+    body: (
+      <>
+        Statement Lens was created by Gunu Kim (
+        <a href="https://gunukim.com" target="_blank" rel="noreferrer" className={link}>
+          gunukim.com
+        </a>
+        ) solely as a personal portfolio project to demonstrate software engineering and AI workflow design. It is not offered for
+        public distribution, is not a commercial service, and must not be relied on as a production financial or accounting tool.
+      </>
+    ),
+  },
+  {
+    title: 'Disclaimer of Warranties & Limitation of Liability ("As-Is")',
+    body: (
+      <>
+        The application and all AI-generated categorizations, totals and fraud flags are provided{' '}
+        <strong className="font-semibold text-slate-800">&ldquo;AS-IS&rdquo;</strong> and{' '}
+        <strong className="font-semibold text-slate-800">&ldquo;AS-AVAILABLE&rdquo;</strong>, without warranties of any kind,
+        express or implied, including accuracy, completeness, merchantability or fitness for a particular purpose. Outputs may be
+        incomplete or wrong, and nothing here is financial, tax, accounting or legal advice. To the fullest extent permitted by
+        law,{' '}
+        <strong className="font-semibold text-slate-800">Gunu Kim assumes no responsibility or liability whatsoever</strong> for
+        any errors, omissions, misclassifications, financial decisions, tax or accounting discrepancies, or any direct, indirect,
+        incidental or consequential damages arising from using or testing this tool. Always verify against your official bank
+        statement and contact your card issuer about any charge you don&apos;t recognize.
+      </>
+    ),
+  },
+  {
+    title: 'User Responsibility & Sample Data Recommendation',
+    body: (
+      <>
+        Visitors, recruiters and hiring managers are welcome to evaluate the app, and are strongly advised to use the built-in{' '}
+        <strong className="font-semibold text-slate-800">&ldquo;Try Sample Statement&rdquo;</strong> mode rather than uploading
+        sensitive real-world financial documents. If you choose to upload your own files or enter your own Gemini API key, you do so
+        at your own discretion and assume full responsibility for those files, that key, and any resulting API usage or charges.
+      </>
+    ),
+  },
+  {
+    title: 'Intellectual Property & Anti-Cloning',
+    body: (
+      <>
+        © 2026 Gunu Kim. All rights reserved. The application design, prompt architecture, deterministic triage logic and source
+        code are protected by copyright. Unauthorized reproduction, scraping, automated extraction, commercial redistribution, or
+        cloning of the interface and workflow is prohibited.
+      </>
+    ),
+  },
   {
     title: 'No Financial Storage & In-Memory Processing',
     body: (
@@ -99,42 +154,12 @@ const TERMS: { title: string; body: ReactNode }[] = [
     body: (
       <>
         Content sent for analysis is processed by Google under the{' '}
-        <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noreferrer" className="text-indigo-600 underline underline-offset-2">
+        <a href="https://ai.google.dev/gemini-api/terms" target="_blank" rel="noreferrer" className={link}>
           Gemini API Additional Terms of Service
         </a>
         , using the API key you provide. Those terms, not this app, govern how Google handles that data, and on unpaid tiers they
         may allow Google to use it to improve its products. Use a paid-tier key, or the built-in sample statement, if that
         matters to you.
-      </>
-    ),
-  },
-  {
-    title: 'Not Professional Financial or Legal Advice',
-    body: (
-      <>
-        Statement Lens is an analytical productivity tool and portfolio demonstration. AI-generated categorizations and
-        suspicious-transaction flags are provided &ldquo;as is&rdquo;, without warranty of any kind, and may be incomplete or
-        wrong. Always verify against your official bank statement and contact your card issuer about any charge you don&apos;t
-        recognize.
-      </>
-    ),
-  },
-  {
-    title: 'Intellectual Property & Anti-Scraping Notice',
-    body: (
-      <>
-        The application design, prompt architecture, deterministic triage logic and source code are protected by copyright (©
-        2026 Gunu Kim). Unauthorized scraping, automated extraction, commercial redistribution, or cloning of the interface and
-        workflow is prohibited.
-      </>
-    ),
-  },
-  {
-    title: 'Portfolio & Evaluation Use',
-    body: (
-      <>
-        Hiring managers, recruiters and reviewers are welcome to evaluate the application using the built-in sample statement or
-        their own Gemini API key.
       </>
     ),
   },
