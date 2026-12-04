@@ -144,6 +144,16 @@ const TERMS: { title: string; body: ReactNode }[] = [
     ),
   },
   {
+    title: 'Acceptable Use',
+    body: (
+      <>
+        You may not use Statement Lens for any unlawful purpose; to process documents you are not authorized to view or share; for
+        automated, scripted or bulk processing; to probe, overload or circumvent its safeguards; or to attempt to extract its
+        prompts or manipulate its AI outputs. Access may be withdrawn at any time, without notice, for misuse.
+      </>
+    ),
+  },
+  {
     title: 'User Responsibility & Sample Data Recommendation',
     body: (
       <>

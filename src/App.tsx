@@ -122,7 +122,7 @@ export default function App() {
         <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
           <a
             href="https://gunukim.com"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 transition-colors hover:text-slate-900"
+            className="-my-1.5 inline-flex items-center gap-1.5 py-1.5 text-xs font-medium text-slate-500 transition-colors hover:text-slate-900"
           >
             <ArrowLeft className="size-3.5" aria-hidden />
             gunukim.com

@@ -145,8 +145,10 @@ export function Ledger({ rows, view, sort, category, dirty, onSort, onView, onCl
         </p>
       ) : (
         <>
-          {/* Interactive table (screen) */}
-          <table className="ledger-table ledger-screen w-full table-fixed border-collapse text-sm">
+          {/* Interactive table (screen). On narrow phones it keeps a readable minimum width and scrolls sideways
+              instead of squeezing the merchant column to nothing. */}
+          <div className="ledger-scroll -mx-1 overflow-x-auto px-1">
+          <table className="ledger-table ledger-screen w-full min-w-[34rem] table-fixed border-collapse text-sm">
             <LedgerCols summary={summary} />
             <thead>
               <tr className="border-b border-slate-200">
@@ -163,7 +165,8 @@ export function Ledger({ rows, view, sort, category, dirty, onSort, onView, onCl
                       <button
                         type="button"
                         onClick={() => onSort(c.key)}
-                        className={`group inline-flex items-center gap-1 rounded uppercase tracking-wide hover:text-slate-900 ${
+                        // -my/py enlarges the tap target to ~28px without changing the header's layout
+                        className={`group -my-1.5 inline-flex items-center gap-1 rounded py-1.5 uppercase tracking-wide hover:text-slate-900 ${
                           active ? 'text-slate-900' : 'text-slate-500'
                         }`}
                         title={`Sort by ${col(c)}`}
@@ -185,6 +188,7 @@ export function Ledger({ rows, view, sort, category, dirty, onSort, onView, onCl
               <TotalRow total={total} label={category ? `Total ${CATEGORY_LABEL(category)}` : 'Total approved'} />
             </tfoot>
           </table>
+          </div>
 
           {/* Two-column print layout, same rows and order */}
           <div className="ledger-print">

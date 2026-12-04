@@ -132,7 +132,8 @@ export interface ExtractResult {
  */
 export async function extractPdfText(data: ArrayBuffer, onPage?: (done: number, total: number) => void): Promise<ExtractResult> {
   const pdfjs = await loadPdfjs()
-  const task = pdfjs.getDocument({ data: new Uint8Array(data) })
+  // useWasm: false keeps pdf.js inside the strict CSP in vercel.json (no WebAssembly decoders; text extraction doesn't need them).
+  const task = pdfjs.getDocument({ data: new Uint8Array(data), useWasm: false })
   let doc
   try {
     doc = await task.promise
