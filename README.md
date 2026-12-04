@@ -55,6 +55,6 @@ src/
 ## Deploying
 
 - Build with **no** `.env` / `VITE_GEMINI_API_KEY` (visitors use their own key via the API Key button).
-- `vercel.json` sets security headers (CSP limited to `self` + `generativelanguage.googleapis.com`, HSTS, X-Frame-Options, nosniff, Referrer/Permissions-Policy). On another host, copy those headers.
+- `vercel.json` sets security headers (CSP limited to `self` + `generativelanguage.googleapis.com`; `frame-ancestors` allows embedding only by this site and `https://gunukim.com` / `https://www.gunukim.com`; HSTS, nosniff, Referrer/Permissions-Policy). On another host, copy those headers.
 - `index.html` assumes the production URL `https://statementlens.gunukim.com/` for canonical and Open Graph tags (`public/og.png`); change it if you deploy elsewhere.
 - `public/robots.txt` blocks AI-training crawlers, matching the Terms of Service.
