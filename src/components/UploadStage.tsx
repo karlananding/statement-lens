@@ -192,25 +192,45 @@ export function UploadStage({ busy, progress, error, capacityIssue, hasKey, onFi
         </div>
       )}
 
-      {!hasKey && !busy && (
-        <div className="mt-4 flex items-center justify-between gap-3 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800 ring-1 ring-amber-200">
-          <span className="flex items-center gap-2">
-            <KeyRound className="size-4 shrink-0" />
-            Live analysis needs a Gemini API key. The sample works without one.
+      {/* Demo & security guidance: points visitors to the sample first */}
+      <aside
+        aria-labelledby="visitor-guidance-title"
+        className="no-print mt-6 rounded-xl border border-amber-300/80 bg-amber-50/90 p-4 text-slate-900 shadow-sm"
+      >
+        <div className="flex items-start gap-3">
+          <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-amber-100 text-amber-700 ring-1 ring-amber-200">
+            <ShieldCheck className="size-4.5" aria-hidden />
           </span>
-          <button onClick={onOpenKey} className="shrink-0 font-semibold underline underline-offset-2 hover:text-amber-900">
-            Add key
-          </button>
+          <div>
+            <h2 id="visitor-guidance-title" className="text-sm font-bold leading-snug">
+              Recommended for Visitors: Start with &ldquo;Try Sample Statement&rdquo;
+            </h2>
+            <p className="mt-1.5 text-sm leading-relaxed text-slate-700">
+              For your data privacy and security, we recommend exploring the full interactive dashboard using our built-in sample
+              statement—no API key or personal financial file required. If you would like to watch a live PDF test walkthrough or see
+              a real-time demo powered by Gunu Kim&apos;s personal API key, please reach out directly via{' '}
+              <a
+                href="https://gunukim.com"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-bold text-slate-900 underline underline-offset-2 hover:text-amber-800"
+              >
+                gunukim.com
+              </a>{' '}
+              or we can run it live during our interview.
+            </p>
+          </div>
         </div>
-      )}
+      </aside>
 
-      <div className="mt-6 flex flex-col items-center gap-4">
+      {/* Primary action */}
+      <div className="mt-5 flex flex-col items-center gap-3">
         <button
           onClick={onSample}
           disabled={busy}
-          className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-slate-800 disabled:opacity-50"
+          className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-7 py-3.5 text-base font-semibold text-white shadow-md ring-4 ring-slate-900/10 transition hover:bg-slate-800 hover:shadow-lg disabled:opacity-50"
         >
-          <Sparkles className="size-4" />
+          <Sparkles className="size-5" />
           Try Sample Statement
         </button>
         <p className="flex items-center gap-1.5 text-xs text-slate-500">
@@ -218,6 +238,21 @@ export function UploadStage({ busy, progress, error, capacityIssue, hasKey, onFi
           Fictional November 2026 statement · no API key needed
         </p>
       </div>
+
+      {/* Advanced testers: own file + own Gemini key */}
+      {!hasKey && !busy && (
+        <div className="mt-5 flex items-center justify-between gap-3 rounded-lg bg-white px-4 py-3 text-sm text-slate-600 ring-1 ring-slate-200">
+          <span className="flex items-center gap-2">
+            <KeyRound className="size-4 shrink-0 text-slate-400" />
+            <span>
+              <span className="font-medium text-slate-700">Advanced testers:</span> analyzing your own file needs a Gemini API key.
+            </span>
+          </span>
+          <button onClick={onOpenKey} className="shrink-0 font-semibold text-indigo-600 underline underline-offset-2 hover:text-indigo-800">
+            Add key
+          </button>
+        </div>
+      )}
 
       <aside
         aria-labelledby="portfolio-disclaimer-title"
